@@ -2,13 +2,13 @@
 
 Copy into Play Console → Grow → Store presence → Main store listing. Default language: Ukrainian (uk-UA), translation: English (en-US).
 
-Graphics in this folder: `icon-512.png`, `feature-graphic-1024x500.png`. Phone screenshots: take them on a device (min 2, 9:16), or use `docs/screenshots/`.
+Graphics in this folder: `icon-512.png`, `feature-graphic-1024x500.png`, and ready 1080×1920 (9:16) phone screenshots in `screenshots/`.
 
 ## uk-UA
 
 **Назва (≤30):** Світлограф: графік відключень
 
-**Короткий опис (≤80):** Віджет із графіком відключень світла для вашої черги: відлік, сповіщення, кілька адрес
+**Короткий опис (≤80):** Віджет графіка відключень для вашої черги: відлік, сповіщення, кілька адрес
 
 **Повний опис (≤4000):**
 
@@ -32,7 +32,7 @@ Graphics in this folder: `icon-512.png`, `feature-graphic-1024x500.png`. Phone s
 
 **Title (≤30):** Svitlograf: outage schedule
 
-**Short description (≤80):** Power outage schedule widget for your group: countdown, alerts, several addresses
+**Short description (≤80):** Outage schedule widget for your group: countdown, alerts, several addresses
 
 **Full description (≤4000):**
 

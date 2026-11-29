@@ -1,0 +1,209 @@
+# Svitlograf (Світлограф): project handoff
+
+Android home-screen widget with Ukraine's rolling power-outage schedule for a chosen region and group. Ukrainian and English UI, light/dark Material 3 Expressive, several addresses, notifications, and self-updates for the sideloaded build.
+
+- Repo: https://github.com/decadance/SvitloWidget (public, MIT, owner `decadance`)
+- Package / applicationId: `app.svitlograf`
+- Current release: **1.2.1** (versionCode **7**), published 2026-11-29, tag `v1.2.1` = `main` @ `d6c6757`
+- Update feed (live): https://beta.decadance.me/svitlograf/latest.json
+- Privacy policy (live): https://beta.decadance.me/svitlograf/privacy.html (contact: viodance@gmail.com)
+- Google Play: prepared (`play` flavor, AAB, listing texts, 9:16 screenshots), account `decadance-dev` awaiting identity verification
+
+---
+
+## 1. Rules from the owner (read first)
+
+1. **Never commit, push, tag, create a release or publish an update without the owner's explicit OK.** Prepare everything, show the diff/test results, then wait.
+2. Tests must pass on **both** flavors before anything is proposed for merge (see §4).
+3. Every user-facing string exists in **both** `values/strings.xml` (en) and `values-uk/strings.xml` (uk). Ukrainian is the primary language.
+4. Minimal code comments, short commit messages and release notes. No verbose AI-style text.
+5. Shell commands must work in zsh on macOS (the owner's main machine). `scripts/publish-update.sh` also has to keep working from Git Bash on Windows.
+6. Never ask the owner to paste passwords or keys into chat. Never commit `keystore.properties`, `*.keystore`, `*.jks` (already in `.gitignore`).
+7. Replies to the owner are in Russian; repo docs, code, commit messages are in English; release notes are uk + en.
+
+---
+
+## 2. Repository layout
+
+```
+app/build.gradle.kts            versionCode/versionName, flavors, R8, signing
+app/proguard-rules.pro          R8 keep rule for SyncWorker
+app/src/main/java/app/svitlograf/
+  App.kt                        Application: applies DynamicColors
+  Store.kt                      Prefs (SharedPreferences "places", settings, cached feed) + Store.sync() download
+  Schedule.kt                   Parser for the source JSON, DaySlots (48 half-hour slots), Logic, Snapshot, Kyiv-time helpers
+  Places.kt                     Place = one address (id, name, region, group, alert settings); Schedules grouping
+  Alarms.kt                     SyncWorker (WorkManager, 15 min), exact alarms: widget ticks + pre-outage reminders
+  Notifier.kt                   Notifications (new/changed schedule, reminder, update available)
+  Widget.kt                     AppWidgetProvider, RemoteViews build, WidgetFit (layout chooser per size)
+  Timeline.kt                   Draws today/tomorrow bars as ALPHA_8 bitmaps tinted by theme colours
+  Updates.kt                    Self-update client: latest.json, download, size + SHA-256 check
+  AppLanguage.kt                In-app language + Context.localized() for background code
+  MainActivity.kt               Settings screen: addresses, region/group chips, notifications, language, updates card
+  WidgetConfigActivity.kt       Pick which address a widget shows
+app/src/github/                 Installer.kt (FileProvider + system installer), extra permissions
+app/src/play/                   Installer.kt stub (no self-updates)
+app/src/main/res/layout/        widget.xml, widget_row.xml, activity_*.xml, item_*.xml
+app/src/main/res/xml/           widget_info.xml (min resize 180×80 dp), locales_config.xml
+app/src/test/                   Robolectric tests + resources/sample.json (real feed snapshot)
+release/<version>.json          Update notes {"uk": "...", "en": "..."} for each version
+scripts/publish-update.sh       Publishes a signed GitHub-flavor APK to the update server
+web/privacy.html                Privacy policy, deployed next to latest.json by the publish script
+docs/play/                      Play listing text, icon 512, feature graphic, 9:16 screenshots
+docs/screenshots/               README screenshots
+.github/workflows/build.yml     CI: tests on both flavors, debug APK, Play AAB, renders as artifacts
+keystore.properties.example     Template for local signing config
+```
+
+---
+
+## 3. How it works
+
+**Data source.** `SOURCE_URL` in `Store.kt`:
+`https://raw.githubusercontent.com/chaichuk/UA-power-outages-monitor/main/artifacts/last-message.json`
+(an open project that scrapes DTEK, YASNO and oblenergo sites every ~5 min). Format: `regions[]` with `cpu` (region id, e.g. `odeska-oblast`), `name_ua`, `name_en`, `emergency` (bool), `schedule[group][YYYY-MM-DD]["HH:MM"]` where `1` = power on, anything else = off, 48 half-hour slots. Parsed by `Parser` in `Schedule.kt`. ~7 KB per check.
+
+**Sync.** `SyncWorker` runs every 15 min (network required) via WorkManager unique work `"sync"`; `Sync.now()` for a manual/expedited refresh. After sync it compares old vs new schedule per address and fires "new schedule for tomorrow" / "today's schedule changed" notifications. If the source falls behind, the widget marks the update time with ⚠.
+
+**Time.** All schedule math is in Kyiv wall-clock time; `kyivMillisBetween` handles the DST switch night. Groups sort naturally via `GroupOrder` (1.1, 1.2 … 10.1).
+
+**Addresses.** Stored as a JSON list in prefs key `places`; each widget id maps to a place id. One widget per address, several widgets can show the same one. Notification settings are per address.
+
+**Alarms.** Exact alarms tick the widget at each switch moment and fire reminders N minutes (5–60, user setting) before an outage. GitHub flavor uses `USE_EXACT_ALARM`; Play flavor uses `SCHEDULE_EXACT_ALARM` only if the user allows it.
+
+**Widget rendering.** `Widget.build(...)` creates `RemoteViews`:
+- The timeline is drawn as ALPHA_8 mask bitmaps (`Timeline.kt`) and tinted with theme colours, so light/dark and Material You work without redrawing.
+- `WidgetFit.choose(heightDp, widthDp, fontScale, lineCounts, alertLines, listCount)` picks the layout for the current size: mini (status + next switch time), pill-only, medium (bars + intervals), tall (bars + "Upcoming outages" list, thicker bars, bigger status). Narrow widths use a shorter countdown label and hide refresh/badge. Wrapped text lines are measured with `StaticLayout` so nothing gets clipped at large font scales.
+- Size comes from `OPTION_APPWIDGET_MIN_WIDTH` / `OPTION_APPWIDGET_MAX_HEIGHT`.
+
+**Language.** On Android 13+ the per-app language lives in `LocaleManager`; below 13 in prefs key `language`. Activities get it from AppCompat, but receivers/workers/widget do **not**, so every background entry point must use `context.localized()` (this was the 1.2.0 bug: the widget switched to the system language after a resize).
+
+**Flavors.**
+
+| | `github` | `play` |
+|---|---|---|
+| Distribution | sideloaded APK (GitHub Releases + self-update) | Google Play AAB |
+| `UPDATES_URL` | `https://beta.decadance.me/svitlograf` | empty → updates off |
+| Extra permissions | `REQUEST_INSTALL_PACKAGES`, `USE_EXACT_ALARM`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, FileProvider | none of these |
+| Battery | direct exemption request | opens battery settings list |
+
+---
+
+## 4. Build and test
+
+Requirements: JDK 17+ (CI uses 21), Android SDK with compileSdk **37**, Gradle wrapper **9.6.0**, AGP **9.5.1** with built-in Kotlin (no separate Kotlin plugin). minSdk 26, targetSdk 37. Dependencies: WorkManager 2.11.2, AppCompat 1.7.1, Material 1.14.0; tests: Robolectric 4.17, JUnit 4.
+
+```sh
+./gradlew testGithubDebugUnitTest testPlayDebugUnitTest   # all tests, both flavors (57 tests at 1.2.1)
+./gradlew lintGithubRelease                                 # must stay at 0 errors
+./gradlew assembleGithubRelease                             # signed APK for GitHub/updates
+./gradlew bundlePlayRelease                                 # AAB for Google Play
+```
+
+- Outputs: `app/build/outputs/apk/github/release/app-github-release.apk`, `app/build/outputs/bundle/playRelease/`.
+- Robolectric downloads its android-all jars from `maven-central.storage-download.googleapis.com` (set in `app/build.gradle.kts`); the first test run needs network.
+- `GalleryTest` and `RenderTest` write PNG renders of the widget at many sizes, light and dark, to `app/build/renders/`. Look at them after any widget change.
+- `WidgetFitTest` sweeps widths 180/250/340/420 dp × heights 80–520 dp at font scale 1.0 and 1.3 and asserts the real inflated layout fits. Any widget layout change must keep it green.
+
+---
+
+## 5. Signing (critical)
+
+- Release signing reads `keystore.properties` in the repo root (format in `keystore.properties.example`: `storeFile`, `storePassword`, `keyAlias=svitlo`, `keyPassword`). Without it the release build silently falls back to the **debug** key.
+- The keystore is **not** in git. The owner keeps `svitlograf.keystore` + `keystore.properties` privately; place them at `app/svitlograf.keystore` and `./keystore.properties`.
+- Release certificate SHA-256: `70e55de55644bdea02fe57a7841bdbdabfbce1dac05b3535c9dcf895e4470d32`
+- Every GitHub-flavor APK **must** be signed with this key, otherwise installed apps cannot update (Android rejects a different signature). Check with:
+  ```sh
+  "$ANDROID_HOME"/build-tools/<ver>/apksigner verify --print-certs app/build/outputs/apk/github/release/app-github-release.apk
+  ```
+- For Google Play, use Play App Signing; this key can be the upload key.
+
+---
+
+## 6. Update system (GitHub flavor)
+
+**Server.** The owner's Mac mini M4 serves static files from `~/services/updates/svitlograf/` (same setup as his Sleep Hub app). They are exposed through his existing Cloudflare tunnel at `https://beta.decadance.me/svitlograf/`. Files there:
+```
+latest.json
+svitlograf-<versionName>.apk     (last 3 kept, older removed by the script)
+privacy.html
+```
+
+**Manifest `latest.json`:**
+```json
+{
+  "versionCode": 6,
+  "versionName": "1.2.0",
+  "file": "svitlograf-1.2.0.apk",
+  "bytes": 5573954,
+  "sha256": "f1599dda4e329c96852a4aadcb9c4a54082643002295eb6fc5a5257cb70bb0a8",
+  "notes": { "uk": "…", "en": "…" },
+  "publishedAt": "2026-11-26T…+00:00"
+}
+```
+`file` must match `[A-Za-z0-9._-]+\.apk`. `notes` needs at least `en`.
+
+**Client (`Updates.kt`).**
+- Background: `SyncWorker` calls `Updates.checkInBackground()`, which checks at most every 6 h and posts one "update available" notification per version.
+- Foreground: the app checks when opened (if the last check was more than 30 min ago) and shows an update card with the notes in the app language.
+- Download goes to `cacheDir/updates/<file>.part`, then size and SHA-256 are verified, then the file is handed to the system installer through FileProvider authority `app.svitlograf.updates`. Android asks once for "install unknown apps" permission.
+- An update is offered only when `versionCode` in the feed is greater than the installed one.
+
+**Publishing (`scripts/publish-update.sh`).**
+```sh
+scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-release.apk release/1.2.0.json
+```
+- What it checks: reads versionCode/versionName with `aapt2`; refuses Play builds (no `REQUEST_INSTALL_PACKAGES`); refuses APKs not signed with the release key; refuses if `web/privacy.html` still has the `CONTACT_EMAIL` placeholder.
+- What it does: builds `latest.json`, uploads APK → manifest → privacy.html as `.part` files, then atomically renames them and prunes old APKs.
+- Defaults: `SVITLO_UPDATES_HOST=decadance@192.168.1.251` (LAN SSH), `SVITLO_UPDATES_KEY=~/.ssh/id_ed25519_macmini`. On the Mac mini itself run with `SVITLO_UPDATES_HOST=local`.
+- Needs: Android SDK build-tools (finds `ANDROID_HOME` or the usual paths), Python 3.
+- Verify after publishing:
+  ```sh
+  curl -s https://beta.decadance.me/svitlograf/latest.json
+  curl -sI https://beta.decadance.me/svitlograf/svitlograf-<ver>.apk
+  ```
+
+---
+
+## 7. Release checklist
+
+1. Bump `versionCode` (+1) and `versionName` in `app/build.gradle.kts`.
+2. Add `release/<versionName>.json` with short uk/en notes (1–2 sentences each, user-facing).
+3. Run tests on both flavors and lint; look at the renders in `app/build/renders/` if the widget changed.
+4. Build `assembleGithubRelease` (and `bundlePlayRelease` if Play is involved); verify the signing certificate.
+5. **Ask the owner for OK** with a test summary and the APK.
+6. After OK: commit to `main`, push, run `publish-update.sh`, check `latest.json` is live.
+7. Create a GitHub release: tag `v<versionName>` on `main`, title `Svitlograf <versionName>`. Body: a **Українська** section, then an **English** section, each ending with "Version 1.1.0+ updates itself; otherwise install `svitlograf-<ver>.apk` below". Attach the APK renamed to `svitlograf-<versionName>.apk`, mark it as Latest.
+8. Download the release asset back and compare its SHA-256 with the published one. Once a wrong APK was attached to a release by mistake, so this step is not optional.
+
+---
+
+## 8. Known pitfalls
+
+- **RemoteViews** accepts only whitelisted views. A plain `<View>` in `widget.xml` makes the launcher show "Can't load widget". Use `FrameLayout` for spacers.
+- Widget, notifications, receivers and workers must use `context.localized()`, never the raw context, or the language falls back to the system one.
+- Text in the widget must not wrap unexpectedly at large font scales: keep `maxLines` on single-line views, measure multi-line text with `StaticLayout`, update `WidgetFit` and its test together.
+- Keep the `play` flavor free of `REQUEST_INSTALL_PACKAGES`, `USE_EXACT_ALARM` and the direct battery request; Play policy rejects them for this kind of app.
+- Schedule edge cases already covered by `RegressionTest`: no schedule published for today, switching back to a group (no false "new schedule"), DST night countdown, emergency mode.
+- The data source is a third-party repo. If its JSON format changes, `Parser` and `sample.json` need updating; the app must never crash on bad input (it keeps the last good cache).
+- The release build uses R8 code and resource shrinking (`isMinifyEnabled = true`, `isShrinkResources = true`, `app/proguard-rules.pro`), and disables AAB language splitting (`bundle.language.enableSplit = false`) so the in-app language switcher works on Google Play installs.
+- Multiple agents (Antigravity and Claude) share this file (`CLAUDE.md` points here). Always `git pull` before starting work and update the current release / version history after publishing.
+
+---
+
+## 9. Open items / ideas
+
+- Google Play publication: listing text, graphics and 9:16 screenshots are in `docs/play/`. Account `decadance-dev` is awaiting ID verification; next steps: confirm phone, upload `app-play-release.aab` with Play App Signing key export (`pepk.jar` from `app/svitlograf.keystore` for seamless upgrade), fill Data safety/App content forms, run 12-tester 14-day closed test.
+- Optional: move the update server to GitHub Releases as a fallback if the Mac mini or the tunnel is offline (currently the app silently keeps the installed version).
+
+## 10. Version history
+
+| Version | Code | What changed |
+|---|---|---|
+| 1.0 | 1 | First release: widget, region/group, notifications, uk/en, light/dark |
+| 1.1.0 | 2 | Several addresses, in-app updates from the Mac mini, Play flavor |
+| 1.1.1 | 3 | Interval line in shorter widgets (no git tag) |
+| 1.1.2 | 4 | Tomorrow's bar fits shorter widgets |
+| 1.1.3 | 5 | Code-review fixes: false "new schedule", DST countdown, no-schedule text |
+| 1.2.0 | 6 | Layouts for any widget size, app language kept in background |
+| 1.2.1 | 7 | Android optimizations: R8 shrinking (~3x smaller APK), lazy timeline bitmaps, faster parser, reliability fixes |
