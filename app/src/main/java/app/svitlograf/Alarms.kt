@@ -68,8 +68,14 @@ object Alarms {
     private fun at(ctx: Context, time: LocalDateTime, pi: PendingIntent) {
         val am = ctx.getSystemService(AlarmManager::class.java)
         val ms = time.atZone(KYIV).toInstant().toEpochMilli()
-        if (canExact(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
-        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
+        if (canExact(ctx)) {
+            try {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
+                return
+            } catch (_: SecurityException) {
+            }
+        }
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
     }
 
     fun reschedule(ctx: Context) {

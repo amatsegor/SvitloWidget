@@ -30,7 +30,7 @@ class WidgetConfigActivity : AppCompatActivity() {
 
         setContentView(R.layout.activity_widget_config)
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.config_root)) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             v.updatePadding(top = bars.top, bottom = bars.bottom, left = bars.left, right = bars.right)
             insets
         }

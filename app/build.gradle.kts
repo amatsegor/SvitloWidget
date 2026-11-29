@@ -17,8 +17,8 @@ android {
         applicationId = "app.svitlograf"
         minSdk = 26
         targetSdk = 37
-        versionCode = 6
-        versionName = "1.2.0"
+        versionCode = 7
+        versionName = "1.2.1"
     }
 
     buildFeatures { buildConfig = true }
@@ -43,6 +43,9 @@ android {
         localeFilters += listOf("en", "uk")
     }
 
+    bundle {
+        language { enableSplit = false }
+    }
 
     signingConfigs {
         if (signing.isNotEmpty()) create("release") {
@@ -55,7 +58,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }

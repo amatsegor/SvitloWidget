@@ -7,14 +7,17 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Typeface
+import androidx.core.graphics.createBitmap
 import java.time.LocalDateTime
+import java.util.Locale
 
 /**
  * The timeline is drawn as alpha-only masks, one per colour role. The widget layout tints each
  * mask from theme resources, so the launcher resolves light/dark/dynamic colours itself and the
- * bitmap never has to be re-rendered when the system theme flips.
+ * bitmap never has to be re-rendered when the system theme flips. Empty layers stay null to cut
+ * RemoteViews IPC memory.
  */
-class TimelineLayers(val track: Bitmap, val on: Bitmap, val off: Bitmap, val text: Bitmap, val marker: Bitmap)
+class TimelineLayers(val track: Bitmap?, val on: Bitmap?, val off: Bitmap?, val text: Bitmap?, val marker: Bitmap?)
 
 object Timeline {
     class Labels(val today: String, val tomorrow: String, val noSchedule: String)
@@ -27,6 +30,18 @@ object Timeline {
     /** Bitmap height in dp; WidgetFit uses it to plan the layout. */
     fun heightDp(rows: Int, showScale: Boolean, barDp: Float = BAR_DP) =
         2 * PAD_DP + rows * barDp + (rows - 1) * GAP_DP + if (showScale) SCALE_DP else 0f
+
+    private class Layer(private val w: Int, private val h: Int) {
+        var bitmap: Bitmap? = null
+        private var c: Canvas? = null
+        fun canvas(): Canvas {
+            c?.let { return it }
+            val b = createBitmap(w, h, Bitmap.Config.ALPHA_8)
+            bitmap = b
+            return Canvas(b).also { c = it }
+        }
+        fun canvasIfCreated(): Canvas? = c
+    }
 
     fun render(
         widthPx: Int, density: Float, today: DaySlots?, tomorrow: DaySlots?, now: LocalDateTime,
@@ -42,15 +57,15 @@ object Timeline {
         val w = widthPx.coerceAtLeast(16)
         val h = (pad + rows * barH + (rows - 1) * rowGap + pad + scaleH).toInt()
 
-        fun mask() = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
-        val L = TimelineLayers(mask(), mask(), mask(), mask(), mask())
-        val cTrack = Canvas(L.track); val cOn = Canvas(L.on); val cOff = Canvas(L.off)
-        val cText = Canvas(L.text); val cMarker = Canvas(L.marker)
+        val lTrack = Layer(w, h); val lOn = Layer(w, h); val lOff = Layer(w, h)
+        val lText = Layer(w, h); val lMarker = Layer(w, h)
 
         val solid = Paint(Paint.ANTI_ALIAS_FLAG).apply { alpha = 255 }
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = 12.5f * d; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
+        val emptyText = Paint(text).apply { textSize = 11 * d; textAlign = Paint.Align.CENTER; alpha = 200 }
+        val rect = RectF()
         // The label column is as wide as the longest label, so narrow widgets keep room for the bars.
         val labelW = if (showLabels) {
             maxOf(text.measureText(labels.today), if (showTomorrow) text.measureText(labels.tomorrow) else 0f) + 10 * d
@@ -65,11 +80,11 @@ object Timeline {
         fun x(slot: Int) = left + span * slot / SLOTS
 
         fun row(top: Float, day: DaySlots?, name: String, isToday: Boolean) {
-            if (showLabels) cText.drawText(name, 0f, top + barH / 2 + text.textSize * 0.35f, text)
+            if (showLabels) lText.canvas().drawText(name, 0f, top + barH / 2 + text.textSize * 0.35f, text)
             if (day == null) {
-                cTrack.drawRoundRect(RectF(left, top, right, top + barH), r, r, solid)
-                val t = Paint(text).apply { textSize = 11 * d; textAlign = Paint.Align.CENTER; alpha = 200 }
-                cText.drawText(labels.noSchedule, (left + right) / 2, top + barH / 2 + t.textSize * 0.35f, t)
+                rect.set(left, top, right, top + barH)
+                lTrack.canvas().drawRoundRect(rect, r, r, solid)
+                lText.canvas().drawText(labels.noSchedule, (left + right) / 2, top + barH / 2 + emptyText.textSize * 0.35f, emptyText)
                 return
             }
             var i = 0
@@ -79,8 +94,10 @@ object Timeline {
                 val s = x(i) + if (i == 0) 0f else gap / 2
                 val e = x(j) - if (j == SLOTS) 0f else gap / 2
                 if (e - s > 0.5f) {
-                    val c = if (day.off[i]) cOff else cOn
-                    c.drawRoundRect(RectF(s, top, e, top + barH), minOf(r, (e - s) / 2), minOf(r, (e - s) / 2), solid)
+                    val c = if (day.off[i]) lOff.canvas() else lOn.canvas()
+                    val cr = minOf(r, (e - s) / 2)
+                    rect.set(s, top, e, top + barH)
+                    c.drawRoundRect(rect, cr, cr, solid)
                 }
                 i = j
             }
@@ -88,11 +105,13 @@ object Timeline {
                 // Dim what is already past, and cut a notch around the "now" marker.
                 val dim = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN); alpha = 95 }
                 val clear = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
-                for (c in listOf(cOn, cOff)) {
+                for (layer in listOf(lOn, lOff)) {
+                    val c = layer.canvasIfCreated() ?: continue
                     c.drawRect(left, top, nowX, top + barH, dim)
                     c.drawRect(nowX - 3.5f * d, top - pad, nowX + 3.5f * d, top + barH + pad, clear)
                 }
-                cMarker.drawRoundRect(RectF(nowX - 1.75f * d, top - pad + d, nowX + 1.75f * d, top + barH + pad - d), 2 * d, 2 * d, solid)
+                rect.set(nowX - 1.75f * d, top - pad + d, nowX + 1.75f * d, top + barH + pad - d)
+                lMarker.canvas().drawRoundRect(rect, 2 * d, 2 * d, solid)
             }
         }
 
@@ -105,11 +124,12 @@ object Timeline {
         if (showScale) {
             val scale = Paint(text).apply { textSize = 10.5f * d; alpha = 170; typeface = Typeface.DEFAULT }
             val baseY = top + barH + pad + scale.textSize
+            val cText = lText.canvas()
             for (hh in listOf(0, 6, 12, 18, 24)) {
                 scale.textAlign = when (hh) { 0 -> Paint.Align.LEFT; 24 -> Paint.Align.RIGHT; else -> Paint.Align.CENTER }
-                cText.drawText("%02d".format(hh), left + span * hh / 24f, baseY, scale)
+                cText.drawText("%02d".format(Locale.US, hh), left + span * hh / 24f, baseY, scale)
             }
         }
-        return L
+        return TimelineLayers(lTrack.bitmap, lOn.bitmap, lOff.bitmap, lText.bitmap, lMarker.bitmap)
     }
 }

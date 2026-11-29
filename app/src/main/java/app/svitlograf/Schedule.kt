@@ -4,13 +4,14 @@ import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.Locale
 
 val KYIV: ZoneId = ZoneId.of("Europe/Kiev")
 const val SLOTS = 48
 
 /** One day of a group's schedule: off[i] == true means no power in half-hour slot i. */
 class DaySlots(val date: LocalDate, val off: BooleanArray) {
-    val signature: String get() = off.joinToString("") { if (it) "1" else "0" }
+    val signature: String by lazy { CharArray(off.size) { if (off[it]) '1' else '0' }.concatToString() }
 }
 
 class RegionData(
@@ -22,11 +23,12 @@ class RegionData(
 ) {
     fun days(group: String): List<DaySlots> = groups[group].orEmpty()
     fun name(lang: String) = if (lang == "uk") nameUk else nameEn
-    val sortedGroups: List<String> get() = groups.keys.sortedWith(GroupOrder)
+    val sortedGroups: List<String> by lazy { groups.keys.sortedWith(GroupOrder) }
 }
 
 class Feed(val regions: List<RegionData>) {
-    fun region(id: String?): RegionData? = regions.firstOrNull { it.id == id }
+    private val byId = regions.associateBy { it.id }
+    fun region(id: String?): RegionData? = if (id == null) null else byId[id]
 }
 
 class Interval(val start: LocalDateTime, val end: LocalDateTime)
@@ -38,17 +40,35 @@ fun kyivMillisBetween(from: LocalDateTime, to: LocalDateTime): Long =
 /** Natural order: 1.1, 1.2, 2.1 … 10.1 */
 object GroupOrder : Comparator<String> {
     override fun compare(a: String, b: String): Int {
-        val pa = a.split('.').map { it.toIntOrNull() ?: 0 }
-        val pb = b.split('.').map { it.toIntOrNull() ?: 0 }
-        for (i in 0 until maxOf(pa.size, pb.size)) {
-            val c = pa.getOrElse(i) { 0 }.compareTo(pb.getOrElse(i) { 0 })
-            if (c != 0) return c
+        var ia = 0
+        var ib = 0
+        while (ia < a.length || ib < b.length) {
+            val ea = a.indexOf('.', ia).let { if (it < 0) a.length else it }
+            val eb = b.indexOf('.', ib).let { if (it < 0) b.length else it }
+            val va = if (ia < a.length) parsePart(a, ia, ea) else 0
+            val vb = if (ib < b.length) parsePart(b, ib, eb) else 0
+            if (va != vb) return va.compareTo(vb)
+            ia = if (ea < a.length) ea + 1 else a.length
+            ib = if (eb < b.length) eb + 1 else b.length
         }
         return a.compareTo(b)
+    }
+
+    private fun parsePart(s: String, start: Int, end: Int): Int {
+        if (start >= end) return 0
+        var v = 0
+        for (i in start until end) {
+            val d = s[i] - '0'
+            if (d !in 0..9) return 0
+            v = v * 10 + d
+        }
+        return v
     }
 }
 
 object Parser {
+    private val slotKeys = Array(SLOTS) { idx -> "%02d:%02d".format(Locale.US, idx / 2, (idx % 2) * 30) }
+
     fun parse(json: String): Feed {
         val regions = JSONObject(json).getJSONArray("regions")
         return Feed((0 until regions.length()).map { parseRegion(regions.getJSONObject(it)) })
@@ -63,10 +83,7 @@ object Parser {
             for (d in byDate.keys()) {
                 val date = runCatching { LocalDate.parse(d) }.getOrNull() ?: continue
                 val slots = byDate.optJSONObject(d) ?: continue
-                val off = BooleanArray(SLOTS) { idx ->
-                    val key = "%02d:%02d".format(idx / 2, (idx % 2) * 30)
-                    slots.optInt(key, 1) != 1
-                }
+                val off = BooleanArray(SLOTS) { idx -> slots.optInt(slotKeys[idx], 1) != 1 }
                 days += DaySlots(date, off)
             }
             groups[g] = days.sortedBy { it.date }
@@ -113,7 +130,7 @@ object Logic {
     }
 
     fun hm(t: LocalDateTime, day: LocalDate): String =
-        if (t.toLocalDate() != day && t.hour == 0 && t.minute == 0) "24:00" else "%02d:%02d".format(t.hour, t.minute)
+        if (t.toLocalDate() != day && t.hour == 0 && t.minute == 0) "24:00" else "%02d:%02d".format(Locale.US, t.hour, t.minute)
 
     /** "03:30–10:30, 14:00–18:00"; empty list → null so callers can pick the "no outages" wording. */
     fun formatDay(day: DaySlots): String? {

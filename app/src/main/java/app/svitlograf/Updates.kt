@@ -57,12 +57,15 @@ object Updates {
     fun available(ctx: Context): Release? =
         Prefs(ctx).availableUpdate?.let { runCatching { Release.parse(it) }.getOrNull() }?.takeIf { isNewer(it) }
 
+    private val hex = "0123456789abcdef".toCharArray()
+
     /** Network call; returns a newer release or null and remembers the result. Never throws. */
     fun check(ctx: Context): Release? {
         if (!enabled) return null
         val prefs = Prefs(ctx)
+        var conn: HttpURLConnection? = null
         return try {
-            val conn = (URL("$base/latest.json?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
+            conn = (URL("$base/latest.json?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15_000
                 readTimeout = 20_000
                 useCaches = false
@@ -76,6 +79,8 @@ object Updates {
             r.takeIf { isNewer(it) }
         } catch (e: Exception) {
             available(ctx)
+        } finally {
+            conn?.disconnect()
         }
     }
 
@@ -100,28 +105,46 @@ object Updates {
         val target = File(dir, r.file)
         if (target.exists() && target.length() == r.bytes && sha256(target) == r.sha256) return target.also { onProgress(1f) }
         val part = File(dir, r.file + ".part")
-        val conn = (URL("$base/${r.file}").openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 30_000
-            setRequestProperty("User-Agent", "svitlograf-android/${BuildConfig.VERSION_NAME}")
-        }
-        if (conn.responseCode != HttpURLConnection.HTTP_OK) throw IllegalStateException("HTTP ${conn.responseCode}")
-        conn.inputStream.use { input ->
-            part.outputStream().use { out ->
-                val buf = ByteArray(64 * 1024)
-                var done = 0L
-                while (true) {
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    out.write(buf, 0, n)
-                    done += n
-                    onProgress((done.toFloat() / r.bytes).coerceAtMost(1f))
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL("$base/${r.file}").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                setRequestProperty("User-Agent", "svitlograf-android/${BuildConfig.VERSION_NAME}")
+            }
+            if (conn.responseCode != HttpURLConnection.HTTP_OK) throw IllegalStateException("HTTP ${conn.responseCode}")
+            conn.inputStream.use { input ->
+                part.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var done = 0L
+                    var lastPct = -1
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        done += n
+                        val share = (done.toFloat() / r.bytes).coerceAtMost(1f)
+                        val pct = (share * 100).toInt()
+                        if (pct != lastPct) {
+                            lastPct = pct
+                            onProgress(share)
+                        }
+                    }
+                    if (lastPct < 100) onProgress(1f)
                 }
             }
+            verify(part, r)
+            if (!part.renameTo(target)) {
+                part.copyTo(target, overwrite = true)
+                part.delete()
+            }
+            return target
+        } catch (e: Throwable) {
+            part.delete()
+            throw e
+        } finally {
+            conn?.disconnect()
         }
-        verify(part, r)
-        part.renameTo(target)
-        return target
     }
 
     fun verify(f: File, r: Release) {
@@ -140,6 +163,13 @@ object Updates {
                 md.update(buf, 0, n)
             }
         }
-        return md.digest().joinToString("") { "%02x".format(it) }
+        val bytes = md.digest()
+        val out = CharArray(bytes.size * 2)
+        for (i in bytes.indices) {
+            val v = bytes[i].toInt() and 0xFF
+            out[i * 2] = hex[v ushr 4]
+            out[i * 2 + 1] = hex[v and 0x0F]
+        }
+        return String(out)
     }
 }

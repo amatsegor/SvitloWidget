@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.content.edit
 import androidx.core.os.LocaleListCompat
 import java.util.Locale
 
@@ -28,7 +29,7 @@ object AppLanguage {
     }
 
     fun set(ctx: Context, tag: String) {
-        ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE).edit().putString(KEY, tag).apply()
+        ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE).edit { putString(KEY, tag) }
         AppCompatDelegate.setApplicationLocales(
             if (tag.isEmpty()) LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(tag),
         )

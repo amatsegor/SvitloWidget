@@ -2,6 +2,7 @@ package app.svitlograf
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -17,7 +18,6 @@ class Prefs(ctx: Context) {
 
     init {
         migrate()
-        places // makes sure the first address exists before anything asks for a new id
     }
 
     // --- places ---
@@ -27,19 +27,22 @@ class Prefs(ctx: Context) {
             // Unreadable or empty list: start over with one empty address rather than crash.
             val next = sp.getInt("next_place_id", 1)
             listOf(Place(next, "", null, null)).also {
-                sp.edit().putString("places", Place.listToJson(it)).putInt("next_place_id", next + 1).apply()
+                sp.edit { putString("places", Place.listToJson(it)); putInt("next_place_id", next + 1) }
             }
         }
 
     fun place(id: Int): Place? = places.firstOrNull { it.id == id }
 
-    private fun savePlaces(list: List<Place>) = sp.edit().putString("places", Place.listToJson(list)).apply()
+    private fun savePlaces(list: List<Place>) = sp.edit { putString("places", Place.listToJson(list)) }
 
     fun addPlace(name: String = ""): Place {
+        val current = places
         val next = sp.getInt("next_place_id", 1)
         val p = Place(next, name, null, null)
-        sp.edit().putInt("next_place_id", next + 1).apply()
-        savePlaces(places + p)
+        sp.edit {
+            putInt("next_place_id", next + 1)
+            putString("places", Place.listToJson(current + p))
+        }
         return p
     }
 
@@ -49,19 +52,19 @@ class Prefs(ctx: Context) {
     fun deletePlace(id: Int) {
         val rest = places.filter { it.id != id }
         if (rest.isEmpty()) return
-        savePlaces(rest)
-        val e = sp.edit()
-        sp.all.keys.filter { it.startsWith("widget_") && sp.getInt(it, -1) == id }.forEach { e.remove(it) }
-        e.apply()
-        if (selectedPlace == id) selectedPlace = rest.first().id
+        sp.edit {
+            putString("places", Place.listToJson(rest))
+            sp.all.keys.filter { it.startsWith("widget_") && sp.getInt(it, -1) == id }.forEach { remove(it) }
+            if (selectedPlace == id) putInt("selected_place", rest.first().id)
+        }
     }
 
     var selectedPlace: Int
-        get() = sp.getInt("selected_place", places.firstOrNull()?.id ?: 1)
-        set(v) = sp.edit().putInt("selected_place", v).apply()
+        get() = if (sp.contains("selected_place")) sp.getInt("selected_place", 1) else (places.firstOrNull()?.id ?: 1)
+        set(v) = sp.edit { putInt("selected_place", v) }
 
-    fun bindWidget(widgetId: Int, placeId: Int) = sp.edit().putInt("widget_$widgetId", placeId).apply()
-    fun unbindWidget(widgetId: Int) = sp.edit().remove("widget_$widgetId").apply()
+    fun bindWidget(widgetId: Int, placeId: Int) = sp.edit { putInt("widget_$widgetId", placeId) }
+    fun unbindWidget(widgetId: Int) = sp.edit { remove("widget_$widgetId") }
     fun isBound(widgetId: Int) = sp.contains("widget_$widgetId")
 
     /** The place a widget shows; unbound widgets (e.g. placed before 1.1) show the first place. */
@@ -78,53 +81,64 @@ class Prefs(ctx: Context) {
 
     var minutesBefore: Int
         get() = sp.getInt("minutes_before", 15)
-        set(v) = sp.edit().putInt("minutes_before", v).apply()
+        set(v) = sp.edit { putInt("minutes_before", v) }
     var fetchedAt: Long
         get() = sp.getLong("fetched_at", 0)
-        set(v) = sp.edit().putLong("fetched_at", v).apply()
+        set(v) = sp.edit { putLong("fetched_at", v) }
     var lastError: String?
         get() = sp.getString("last_error", null)
-        set(v) = sp.edit().putString("last_error", v).apply()
+        set(v) = sp.edit { putString("last_error", v) }
     var etag: String?
         get() = sp.getString("etag", null)
-        set(v) = sp.edit().putString("etag", v).apply()
+        set(v) = sp.edit { putString("etag", v) }
+
+    fun recordFetch(newEtag: String?, nowMs: Long) = sp.edit {
+        putString("etag", newEtag)
+        putLong("fetched_at", nowMs)
+        putString("last_error", null)
+    }
+
+    fun recordNotModified(nowMs: Long) = sp.edit {
+        putLong("fetched_at", nowMs)
+        putString("last_error", null)
+    }
 
     fun lastReminded(key: String): Long = sp.getLong("reminded_$key", 0)
-    fun setLastReminded(key: String, startMs: Long) = sp.edit().putLong("reminded_$key", startMs).apply()
+    fun setLastReminded(key: String, startMs: Long) = sp.edit { putLong("reminded_$key", startMs) }
 
     fun emergencySeen(region: String): Boolean = sp.getBoolean("emergency_$region", false)
-    fun setEmergencySeen(region: String, v: Boolean) = sp.edit().putBoolean("emergency_$region", v).apply()
+    fun setEmergencySeen(region: String, v: Boolean) = sp.edit { putBoolean("emergency_$region", v) }
 
     /** Request codes of reminder alarms that may be pending, so removed places' alarms get cancelled. */
     var reminderCodes: Set<Int>
         get() = sp.getStringSet("reminder_codes", emptySet())!!.mapNotNull { it.toIntOrNull() }.toSet()
-        set(v) = sp.edit().putStringSet("reminder_codes", v.map { it.toString() }.toSet()).apply()
+        set(v) = sp.edit { putStringSet("reminder_codes", v.map { it.toString() }.toSet()) }
 
     private fun seenKey(region: String, group: String) = "seen_${region}_$group"
 
-    fun seen(region: String, group: String): Map<LocalDate, String>? {
+    fun seen(region: String, group: String): Map<LocalDate, String>? = runCatching {
         val raw = sp.getString(seenKey(region, group), null) ?: return null
         val o = JSONObject(raw)
-        return o.keys().asSequence().associate { LocalDate.parse(it) to o.getString(it) }
-    }
+        o.keys().asSequence().associate { LocalDate.parse(it) to o.getString(it) }
+    }.getOrNull()
 
     fun setSeen(region: String, group: String, map: Map<LocalDate, String>) {
         val o = JSONObject()
         map.forEach { (k, v) -> o.put(k.toString(), v) }
-        sp.edit().putString(seenKey(region, group), o.toString()).apply()
+        sp.edit { putString(seenKey(region, group), o.toString()) }
     }
 
     // --- app updates (GitHub build only) ---
 
     var updateCheckedAt: Long
         get() = sp.getLong("update_checked_at", 0)
-        set(v) = sp.edit().putLong("update_checked_at", v).apply()
+        set(v) = sp.edit { putLong("update_checked_at", v) }
     var availableUpdate: String?
         get() = sp.getString("update_available", null)
-        set(v) = sp.edit().putString("update_available", v).apply()
+        set(v) = sp.edit { putString("update_available", v) }
     var updateNotified: Int
         get() = sp.getInt("update_notified", 0)
-        set(v) = sp.edit().putInt("update_notified", v).apply()
+        set(v) = sp.edit { putInt("update_notified", v) }
 
     /** 1.0 kept a single region/group; turn it into the first place. Runs once. */
     private fun migrate() {
@@ -137,13 +151,13 @@ class Prefs(ctx: Context) {
             notifyChanges = sp.getBoolean("notify_changes", true),
             notifyBefore = sp.getBoolean("notify_before", true),
         )
-        val e = sp.edit()
-            .putString("places", Place.listToJson(listOf(first)))
-            .putInt("next_place_id", 2)
-        if (first.region != null) e.putBoolean("emergency_${first.region}", sp.getBoolean("emergency_seen", false))
-        if (first.scheduleKey != null) e.putLong("reminded_${first.scheduleKey}", sp.getLong("last_reminded", 0))
-        listOf("region", "group", "notify_changes", "notify_before", "emergency_seen", "last_reminded").forEach { e.remove(it) }
-        e.apply()
+        sp.edit {
+            putString("places", Place.listToJson(listOf(first)))
+            putInt("next_place_id", 2)
+            if (first.region != null) putBoolean("emergency_${first.region}", sp.getBoolean("emergency_seen", false))
+            if (first.scheduleKey != null) putLong("reminded_${first.scheduleKey}", sp.getLong("last_reminded", 0))
+            listOf("region", "group", "notify_changes", "notify_before", "emergency_seen", "last_reminded").forEach { remove(it) }
+        }
     }
 
     companion object { const val NAME = "svitlograf" }
@@ -151,14 +165,15 @@ class Prefs(ctx: Context) {
 
 object Store {
     private fun file(ctx: Context) = File(ctx.filesDir, "feed.json")
+    private fun stamp(f: File) = f.lastModified() xor f.length()
 
     @Volatile private var cache: Pair<Long, Feed>? = null
 
     fun load(ctx: Context): Feed? = runCatching {
         val f = file(ctx)
         if (!f.exists()) return null
-        val stamp = f.lastModified() xor f.length()
-        cache?.takeIf { it.first == stamp }?.second ?: Parser.parse(f.readText()).also { cache = stamp to it }
+        val s = stamp(f)
+        cache?.takeIf { it.first == s }?.second ?: Parser.parse(f.readText()).also { cache = s to it }
     }.getOrNull()
 
     sealed class Result {
@@ -170,34 +185,42 @@ object Store {
     /** ~7 KB gzipped; the whole feed is kept so switching region needs no refetch. */
     fun fetch(ctx: Context): Result {
         val prefs = Prefs(ctx)
+        var conn: HttpURLConnection? = null
+        val tmp = File(ctx.filesDir, "feed.json.tmp")
         return try {
-            val conn = (URL(SOURCE_URL).openConnection() as HttpURLConnection).apply {
+            val dst = file(ctx)
+            conn = (URL(SOURCE_URL).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15_000
                 readTimeout = 20_000
                 setRequestProperty("User-Agent", "svitlograf-android")
-                prefs.etag?.let { if (file(ctx).exists()) setRequestProperty("If-None-Match", it) }
+                prefs.etag?.let { if (dst.exists()) setRequestProperty("If-None-Match", it) }
             }
             when (val code = conn.responseCode) {
                 HttpURLConnection.HTTP_NOT_MODIFIED -> {
-                    prefs.fetchedAt = System.currentTimeMillis(); prefs.lastError = null
+                    prefs.recordNotModified(System.currentTimeMillis())
                     Result.Unchanged
                 }
                 HttpURLConnection.HTTP_OK -> {
                     val body = conn.inputStream.bufferedReader().use { it.readText() }
                     val feed = Parser.parse(body)
-                    val tmp = File(ctx.filesDir, "feed.json.tmp").apply { writeText(body) }
-                    tmp.renameTo(file(ctx))
-                    cache = null
-                    prefs.etag = conn.getHeaderField("ETag")
-                    prefs.fetchedAt = System.currentTimeMillis(); prefs.lastError = null
+                    tmp.writeText(body)
+                    if (!tmp.renameTo(dst)) {
+                        tmp.copyTo(dst, overwrite = true)
+                        tmp.delete()
+                    }
+                    cache = stamp(dst) to feed
+                    prefs.recordFetch(conn.getHeaderField("ETag"), System.currentTimeMillis())
                     Result.Updated(feed)
                 }
                 else -> Result.Failed("HTTP $code").also { prefs.lastError = it.error }
             }
         } catch (e: Exception) {
+            tmp.delete()
             val msg = e.message ?: e.javaClass.simpleName
             prefs.lastError = msg
             Result.Failed(msg)
+        } finally {
+            conn?.disconnect()
         }
     }
 

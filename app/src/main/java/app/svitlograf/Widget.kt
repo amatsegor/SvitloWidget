@@ -6,20 +6,27 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.SystemClock
 import android.text.StaticLayout
-import android.util.TypedValue
 import android.text.TextPaint
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 class Widget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
-        ids.forEach { update(ctx, mgr, it) }
+        if (ids.isNotEmpty()) {
+            val localized = ctx.localized()
+            val prefs = Prefs(localized)
+            val feed = Store.load(localized)
+            ids.forEach { update(localized, mgr, it, prefs, feed) }
+        }
         Sync.schedulePeriodic(ctx)
         Alarms.reschedule(ctx)
     }
@@ -63,16 +70,22 @@ class Widget : AppWidgetProvider() {
         const val ACTION_REFRESH = "app.svitlograf.REFRESH"
         const val ACTION_PINNED = "app.svitlograf.PINNED"
         const val EXTRA_PLACE = "place"
-        private val hm = DateTimeFormatter.ofPattern("HH:mm")
+        private val hm = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
 
-        fun update(ctx: Context, mgr: AppWidgetManager, widgetId: Int) {
-            val place = Prefs(ctx).placeForWidget(widgetId)
-            mgr.updateAppWidget(widgetId, build(ctx, place, mgr.getAppWidgetOptions(widgetId), clickCode = widgetId))
+        fun update(ctx: Context, mgr: AppWidgetManager, widgetId: Int, prefs: Prefs = Prefs(ctx), feed: Feed? = Store.load(ctx)) {
+            val place = prefs.placeForWidget(widgetId)
+            val region = feed?.region(place?.region)
+            mgr.updateAppWidget(widgetId, build(ctx, place, mgr.getAppWidgetOptions(widgetId), region = region, clickCode = widgetId, prefs = prefs))
         }
 
         fun updateAll(ctx: Context) {
             val mgr = AppWidgetManager.getInstance(ctx)
-            mgr.getAppWidgetIds(ComponentName(ctx, Widget::class.java)).forEach { update(ctx, mgr, it) }
+            val ids = mgr.getAppWidgetIds(ComponentName(ctx, Widget::class.java))
+            if (ids.isEmpty()) return
+            val localized = ctx.localized()
+            val prefs = Prefs(localized)
+            val feed = Store.load(localized)
+            ids.forEach { update(localized, mgr, it, prefs, feed) }
         }
 
         fun build(
@@ -83,9 +96,9 @@ class Widget : AppWidgetProvider() {
             region: RegionData? = Store.load(context)?.region(place?.region),
             elapsedNow: Long = SystemClock.elapsedRealtime(),
             clickCode: Int = 0,
+            prefs: Prefs = Prefs(context),
         ): RemoteViews {
             val ctx = context.localized()
-            val prefs = Prefs(ctx)
             val group = place?.group
             val configured = region != null && group != null
             val snap = Snapshot.build(region, group, now)
@@ -204,11 +217,15 @@ class Widget : AppWidgetProvider() {
                     ((widthDp - 32) * density).toInt(), density, snap.today, snap.tomorrow, now,
                     fit.rows == 2, fit.labels, fit.scale, labels, fit.barDp,
                 )
-                v.setImageViewBitmap(R.id.tl_track, l.track)
-                v.setImageViewBitmap(R.id.tl_on, l.on)
-                v.setImageViewBitmap(R.id.tl_off, l.off)
-                v.setImageViewBitmap(R.id.tl_text, l.text)
-                v.setImageViewBitmap(R.id.tl_marker, l.marker)
+                fun layer(id: Int, bmp: Bitmap?) {
+                    if (bmp != null) { v.setImageViewBitmap(id, bmp); v.setViewVisibility(id, View.VISIBLE) }
+                    else v.setViewVisibility(id, View.GONE)
+                }
+                layer(R.id.tl_track, l.track)
+                layer(R.id.tl_on, l.on)
+                layer(R.id.tl_off, l.off)
+                layer(R.id.tl_text, l.text)
+                layer(R.id.tl_marker, l.marker)
                 v.setViewVisibility(R.id.timeline, View.VISIBLE)
             } else {
                 v.setViewVisibility(R.id.timeline, View.GONE)

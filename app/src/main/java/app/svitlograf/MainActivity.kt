@@ -9,12 +9,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.ArrayAdapter
 import android.widget.FrameLayout
@@ -23,6 +23,7 @@ import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
@@ -39,17 +40,22 @@ import java.text.Collator
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
     private lateinit var prefs: Prefs
     private val sp: SharedPreferences by lazy { getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE) }
     private var shownRegions: List<RegionData> = emptyList()
+    private var regionsKey: Pair<Feed?, String>? = null
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key in setOf("fetched_at", "last_error", "update_available")) runOnUiThread { refresh() }
+        if (key in setOf("fetched_at", "last_error", "update_available")) runOnUiThread {
+            if (!isFinishing && !isDestroyed) refresh()
+        }
     }
 
     private val minuteOptions = listOf(5, 10, 15, 30, 60)
+    private var checkingUpdates = false
     private var downloading = false
     private var installWhenAllowed = false
 
@@ -69,7 +75,7 @@ class MainActivity : AppCompatActivity() {
 
         val scroll = findViewById<View>(R.id.scroll)
         ViewCompat.setOnApplyWindowInsetsListener(scroll) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             v.updatePadding(left = bars.left, right = bars.right, bottom = bars.bottom)
             insets
         }
@@ -98,7 +104,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val minutes = findViewById<MaterialButtonToggleGroup>(R.id.minutes)
-        minuteOptions.forEach { m -> minutes.addView(toggle(getString(R.string.minutes_fmt, m), m)) }
+        minuteOptions.forEach { m -> minutes.addView(toggle(minutes, getString(R.string.minutes_fmt, m), m)) }
         minutes.check(if (prefs.minutesBefore in minuteOptions) prefs.minutesBefore else 15)
         minutes.addOnButtonCheckedListener { _, id, checked ->
             if (!checked || id == prefs.minutesBefore) return@addOnButtonCheckedListener
@@ -108,7 +114,7 @@ class MainActivity : AppCompatActivity() {
 
         val language = findViewById<MaterialButtonToggleGroup>(R.id.language)
         val langs = listOf("" to R.string.lang_system, "uk" to R.string.lang_uk, "en" to R.string.lang_en)
-        langs.forEachIndexed { i, (_, label) -> language.addView(toggle(getString(label), 100 + i)) }
+        langs.forEachIndexed { i, (_, label) -> language.addView(toggle(language, getString(label), 100 + i)) }
         val current = AppCompatDelegate.getApplicationLocales().toLanguageTags().substringBefore('-')
         language.check(100 + langs.indexOfFirst { it.first == current }.coerceAtLeast(0))
         language.addOnButtonCheckedListener { _, id, checked ->
@@ -122,16 +128,16 @@ class MainActivity : AppCompatActivity() {
         findViewById<MaterialButton>(R.id.btn_widget).setOnClickListener { pinWidget() }
         findViewById<MaterialButton>(R.id.btn_delete).setOnClickListener { confirmDelete() }
         findViewById<MaterialButton>(R.id.btn_notif).setOnClickListener {
-            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            runCatching { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
         }
         findViewById<MaterialButton>(R.id.btn_exact).setOnClickListener {
             if (Build.VERSION.SDK_INT >= 31) {
-                startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+                runCatching { startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:$packageName".toUri())) }
             }
         }
         findViewById<MaterialButton>(R.id.btn_battery).setOnClickListener { askBattery() }
         findViewById<MaterialButton>(R.id.btn_privacy).setOnClickListener {
-            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL))) }
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, PRIVACY_URL.toUri())) }
         }
         findViewById<MaterialButton>(R.id.btn_check_updates).apply {
             visibility = if (Updates.enabled) View.VISIBLE else View.GONE
@@ -212,8 +218,8 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun toggle(label: String, id: Int): MaterialButton =
-        (layoutInflater.inflate(R.layout.item_toggle, null, false) as MaterialButton).apply {
+    private fun toggle(parent: ViewGroup, label: String, id: Int): MaterialButton =
+        (layoutInflater.inflate(R.layout.item_toggle, parent, false) as MaterialButton).apply {
             this.id = id
             text = label
         }
@@ -256,11 +262,15 @@ class MainActivity : AppCompatActivity() {
         if (!nameView.hasFocus()) nameView.setText(p.name)
 
         // Region dropdown
-        val collator = Collator.getInstance(locale())
-        shownRegions = feed?.regions.orEmpty().sortedWith(compareBy(collator) { it.name(lang) })
         val region = feed?.region(p.region)
         val regionView = findViewById<MaterialAutoCompleteTextView>(R.id.region)
-        regionView.setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_1, shownRegions.map { it.name(lang) }))
+        val nextKey = feed to lang
+        if (regionsKey != nextKey) {
+            val collator = Collator.getInstance(locale())
+            shownRegions = feed?.regions.orEmpty().sortedWith(compareBy(collator) { it.name(lang) })
+            regionView.setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_1, shownRegions.map { it.name(lang) }))
+            regionsKey = nextKey
+        }
         regionView.setText(region?.name(lang) ?: "", false)
         findViewById<View>(R.id.region_layout).isEnabled = feed != null
         if (feed == null) regionView.setText(getString(R.string.no_data_yet), false)
@@ -295,7 +305,7 @@ class MainActivity : AppCompatActivity() {
             putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 260)
         }
         // Plain app context: the AppCompat inflater would swap in views RemoteViews cannot drive.
-        preview.addView(Widget.build(this, p, opts, region = region).apply(applicationContext, preview))
+        preview.addView(Widget.build(this, p, opts, region = region, prefs = prefs).apply(applicationContext, preview))
 
         // Permission card
         val needNotif = Build.VERSION.SDK_INT >= 33 &&
@@ -312,7 +322,7 @@ class MainActivity : AppCompatActivity() {
         // Footer
         val f = prefs.fetchedAt
         val time = if (f == 0L) getString(R.string.footer_never)
-        else LocalDateTime.ofInstant(Instant.ofEpochMilli(f), KYIV).format(DateTimeFormatter.ofPattern("dd.MM HH:mm"))
+        else LocalDateTime.ofInstant(Instant.ofEpochMilli(f), KYIV).format(footerFmt)
         val lines = mutableListOf(getString(R.string.footer_updated, time))
         prefs.lastError?.let { lines += getString(R.string.footer_error, it) }
         lines += getString(R.string.footer_source)
@@ -335,9 +345,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun checkUpdates(manual: Boolean) {
+        if (checkingUpdates) return
+        checkingUpdates = true
+        val appCtx = applicationContext
         thread {
-            val r = Updates.check(this)
+            val r = Updates.check(appCtx)
             runOnUiThread {
+                checkingUpdates = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 refreshUpdateCard()
                 if (manual && r == null) Toast.makeText(this, R.string.up_to_date, Toast.LENGTH_SHORT).show()
             }
@@ -359,17 +374,21 @@ class MainActivity : AppCompatActivity() {
         bar.visibility = View.VISIBLE
         bar.isIndeterminate = false
         button.isEnabled = false
+        val appCtx = applicationContext
         thread {
             val result = runCatching {
-                Updates.download(this, r) { share ->
+                Updates.download(appCtx, r) { share ->
+                    val pct = (share * 100).toInt()
                     runOnUiThread {
-                        bar.setProgressCompat((share * 100).toInt(), true)
-                        button.text = getString(R.string.update_downloading, (share * 100).toInt())
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        bar.setProgressCompat(pct, true)
+                        button.text = getString(R.string.update_downloading, pct)
                     }
                 }
             }
             runOnUiThread {
                 downloading = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 bar.visibility = View.GONE
                 button.isEnabled = true
                 button.setText(R.string.update_install)
@@ -388,7 +407,7 @@ class MainActivity : AppCompatActivity() {
         // The direct exemption dialog is only allowed outside Google Play; the Play build opens the system list.
         if (BuildConfig.DIRECT_BATTERY_REQUEST) {
             val ok = runCatching {
-                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:$packageName".toUri()))
             }.isSuccess
             if (ok) return
         }
@@ -413,5 +432,6 @@ class MainActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_PLACE = "place"
         const val PRIVACY_URL = "https://beta.decadance.me/svitlograf/privacy.html"
+        private val footerFmt = DateTimeFormatter.ofPattern("dd.MM HH:mm", Locale.US)
     }
 }

@@ -88,4 +88,33 @@ class RegressionTest {
         prefs.fetchedAt = System.currentTimeMillis() - 2 * 3_600_000
         assertEquals("No data for today — tap ↻", label())
     }
+
+    @Test fun corruptedSeenJsonReturnsNullInsteadOfCrashing() {
+        ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE).edit().putString("seen_kyiv_1.1", "{broken").commit()
+        assertEquals(null, Prefs(ctx).seen("kyiv", "1.1"))
+    }
+
+    @Test fun timelineSkipsEmptyBitmapLayers() {
+        val today = LocalDate.of(2026, 11, 4)
+        val now = LocalDateTime.of(2026, 11, 4, 12, 0)
+        val labels = Timeline.Labels("Today", "Tomorrow", "no schedule")
+        val allOn = DaySlots(today, BooleanArray(SLOTS))
+        val tomorrow = DaySlots(today.plusDays(1), BooleanArray(SLOTS) { it < 4 })
+
+        val bothDays = Timeline.render(300, 2f, allOn, tomorrow, now, true, true, true, labels)
+        assertEquals(null, bothDays.track)
+        assertTrue(bothDays.on != null && bothDays.off != null && bothDays.marker != null && bothDays.text != null)
+
+        val noOutagesToday = Timeline.render(300, 2f, allOn, null, now, false, false, false, labels)
+        assertEquals(null, noOutagesToday.track)
+        assertEquals(null, noOutagesToday.off)
+        assertEquals(null, noOutagesToday.text)
+        assertTrue(noOutagesToday.on != null && noOutagesToday.marker != null)
+
+        val noData = Timeline.render(300, 2f, null, null, now, true, false, false, labels)
+        assertEquals(null, noData.on)
+        assertEquals(null, noData.off)
+        assertEquals(null, noData.marker)
+        assertTrue(noData.track != null && noData.text != null)
+    }
 }

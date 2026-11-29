@@ -21,10 +21,10 @@ object Notifier {
     private const val CH_CHANGES = "changes"
     private const val CH_REMIND = "reminders"
     private const val CH_UPDATES = "updates"
-    private const val ID_CHANGES = 100
-    private const val ID_REMIND = 200
-    private const val ID_EMERGENCY = 300
-    private const val ID_UPDATE = 400
+    private const val ID_CHANGES = 1_000
+    private const val ID_REMIND = 2_000
+    private const val ID_EMERGENCY = 3_000
+    private const val ID_UPDATE = 4_000
 
     fun createChannels(context: Context) {
         val ctx = context.localized()

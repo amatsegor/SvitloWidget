@@ -32,6 +32,7 @@ class LogicTest {
     @Test fun naturalGroupOrder() {
         assertEquals(listOf("1.1", "2.1", "9.1", "10.1", "60.1"), listOf("10.1", "2.1", "60.1", "1.1", "9.1").sortedWith(GroupOrder))
         assertEquals(listOf("1", "2", "10", "12"), listOf("12", "10", "2", "1").sortedWith(GroupOrder))
+        assertEquals(listOf("1.2", "1.2.0", "1.10"), listOf("1.10", "1.2.0", "1.2").sortedWith(GroupOrder))
         assertEquals("1.1", feed.region("kyiv")!!.sortedGroups.first())
     }
 
