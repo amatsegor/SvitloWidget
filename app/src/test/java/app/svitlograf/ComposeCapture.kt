@@ -14,45 +14,69 @@ import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import org.robolectric.Shadows.shadowOf
 import java.io.File
+import org.robolectric.Shadows.shadowOf
 
-fun composeRoot(v: View): ViewRootForTest? = when (v) {
-    is ViewRootForTest -> v
-    is ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { composeRoot(v.getChildAt(it)) }
+/** Tallest capture, px: keeps a runaway scroll range from allocating a huge bitmap. */
+private const val MAX_CAPTURE_HEIGHT = 12000
+
+fun composeRoot(view: View): ViewRootForTest? = when (view) {
+    is ViewRootForTest -> view
+    is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull {
+        composeRoot(view.getChildAt(it))
+    }
     else -> null
 }
 
-fun semanticsNodes(act: Activity): List<SemanticsNode> {
-    val root = composeRoot(act.window.decorView)?.semanticsOwner?.unmergedRootSemanticsNode ?: return emptyList()
-    fun walk(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap(::walk)
+fun semanticsNodes(activity: Activity): List<SemanticsNode> {
+    val root = composeRoot(activity.window.decorView)
+        ?.semanticsOwner
+        ?.unmergedRootSemanticsNode
+        ?: return emptyList()
+
+    fun walk(node: SemanticsNode): List<SemanticsNode> =
+        listOf(node) + node.children.flatMap(::walk)
+
     return walk(root)
 }
 
-fun texts(act: Activity): List<String> = semanticsNodes(act).flatMap { n ->
-    n.config.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty()
+fun texts(activity: Activity): List<String> = semanticsNodes(activity).flatMap { node ->
+    node.config.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty()
 }
 
-fun maxScroll(act: Activity): Int = semanticsNodes(act).mapNotNull { n ->
-    n.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue?.invoke()
-}.maxOrNull()?.toInt() ?: 0
+fun maxScroll(activity: Activity): Int = semanticsNodes(activity)
+    .mapNotNull { node ->
+        node.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue?.invoke()
+    }
+    .maxOrNull()
+    ?.toInt()
+    ?: 0
 
-/** Two passes: lay out at screen height to read the scroll range, then at screen height + range and draw it all. */
-fun captureFull(act: Activity, file: File) {
-    val decor = act.window.decorView
-    val dm = act.resources.displayMetrics
-    val w = dm.widthPixels
-    val h = dm.heightPixels
-    fun lay(height: Int) {
-        decor.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
-        decor.layout(0, 0, w, height)
+/**
+ * Two passes: lay out at screen height to read the scroll range, then at screen height + range
+ * and draw it all.
+ */
+fun captureFull(activity: Activity, file: File) {
+    val decor = activity.window.decorView
+    val metrics = activity.resources.displayMetrics
+    val width = metrics.widthPixels
+    val height = metrics.heightPixels
+
+    fun layOut(layoutHeight: Int) {
+        decor.measure(
+            MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(layoutHeight, MeasureSpec.EXACTLY),
+        )
+        decor.layout(0, 0, width, layoutHeight)
         shadowOf(Looper.getMainLooper()).idle()
     }
-    lay(h)
-    val full = (h + maxScroll(act)).coerceAtMost(12000)
-    lay(full)
-    lay(full)
-    val bmp = Bitmap.createBitmap(w, full, Bitmap.Config.ARGB_8888)
-    decor.draw(Canvas(bmp))
-    file.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+    layOut(height)
+    val fullHeight = (height + maxScroll(activity)).coerceAtMost(MAX_CAPTURE_HEIGHT)
+    layOut(fullHeight)
+    layOut(fullHeight)
+
+    val bitmap = Bitmap.createBitmap(width, fullHeight, Bitmap.Config.ARGB_8888)
+    decor.draw(Canvas(bitmap))
+    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
 }

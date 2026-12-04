@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
+import app.svitlograf.storage.PreferenceStorage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -19,29 +20,36 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "uk")
 class MainActivityTest {
-    private val ctx: Context get() = ApplicationProvider.getApplicationContext()
-
     @Before fun setup() {
         WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
     }
 
     @Test fun plainLaunchShowsSettingsAndAsksForNotifications() {
-        val act = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(shadowOf(act).lastRequestedPermission.requestedPermissions.contains(Manifest.permission.POST_NOTIFICATIONS))
-        assertTrue(texts(act).contains(act.getString(R.string.section_location)))
+
+        val requested = shadowOf(activity).lastRequestedPermission.requestedPermissions
+        assertTrue(requested.contains(Manifest.permission.POST_NOTIFICATIONS))
+        assertTrue(texts(activity).contains(activity.getString(R.string.section_location)))
     }
 
     @Test fun recreationKeepsLaterSelectionOverLaunchIntent() {
-        val prefs = Prefs(ctx)
-        val first = prefs.places.first().id
-        val second = prefs.addPlace("B").id
-        val intent = Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_PLACE, second)
+        val prefs = PreferenceStorage(ctx)
+        val firstId = prefs.places.first().id
+        val secondId = prefs.addPlace(name = "B").id
+        val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_PLACE, secondId)
+
         val controller = Robolectric.buildActivity(MainActivity::class.java, intent).setup()
-        assertEquals(second, prefs.selectedPlace)
-        prefs.selectedPlace = first
+
+        assertEquals(secondId, prefs.selectedPlace)
+
+        prefs.selectedPlace = firstId
         controller.recreate()
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(first, prefs.selectedPlace)
+
+        assertEquals(firstId, prefs.selectedPlace)
     }
+
+    private val ctx: Context get() = ApplicationProvider.getApplicationContext()
 }

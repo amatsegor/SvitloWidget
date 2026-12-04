@@ -5,6 +5,8 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
+import app.svitlograf.localization.AppLanguage
+import app.svitlograf.localization.LanguageManager
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -17,7 +19,10 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Below Android 13 the switch must update Compose text in place, without recreating the activity. */
+/**
+ * Below Android 13 the switch must update Compose text in place, without recreating the
+ * activity.
+ */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [30], qualifiers = "uk-w411dp-h891dp")
@@ -27,18 +32,22 @@ class LanguageSwitchTest {
     }
 
     @Test fun switchingLanguageKeepsActivityAndUpdatesText() {
-        WorkManagerTestInitHelper.initializeTestWorkManager(ApplicationProvider.getApplicationContext())
+        WorkManagerTestInitHelper.initializeTestWorkManager(
+            ApplicationProvider.getApplicationContext(),
+        )
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
-        val act = controller.get()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(texts(act).any { it == "Мова" })
-
-        AppLanguage.set(act, "en")
+        val activity = controller.get()
         shadowOf(Looper.getMainLooper()).idle()
 
-        assertSame(act, controller.get())
-        assertFalse(act.isDestroyed)
-        val after = texts(act)
+        assertTrue(texts(activity).any { it == "Мова" })
+
+        LanguageManager.select(activity, AppLanguage.ENGLISH)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertSame(activity, controller.get())
+        assertFalse(activity.isDestroyed)
+
+        val after = texts(activity)
         assertTrue(after.any { it == "Language" })
         assertFalse(after.any { it == "Мова" })
     }

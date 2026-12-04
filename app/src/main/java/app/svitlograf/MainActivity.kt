@@ -3,6 +3,7 @@ package app.svitlograf
 import android.animation.ValueAnimator
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.drawable.BitmapDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.LocaleList
@@ -18,28 +19,45 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
-import app.svitlograf.ui.Main
-import app.svitlograf.ui.MainRoute
-import app.svitlograf.ui.SvitlografTheme
+import app.svitlograf.alarm.AlarmScheduler
+import app.svitlograf.notification.Notifier
+import app.svitlograf.storage.FeedStorage
+import app.svitlograf.storage.PreferenceStorage
+import app.svitlograf.sync.SyncScheduler
+import app.svitlograf.ui.main.MainScreen
+import app.svitlograf.ui.navigation.MainDestination
+import app.svitlograf.ui.theme.SvitlografTheme
+import app.svitlograf.widget.WidgetUpdater
 
-/** The app's Compose host (settings screen). The widget address picker is [WidgetConfigActivity]. */
+/**
+ * The app's Compose host (settings screen). The widget address picker is [WidgetConfigActivity].
+ */
 class MainActivity : AppCompatActivity() {
-    private lateinit var locales: LocaleList
+    companion object {
+        const val EXTRA_PLACE = "place"
+
+        private const val OPAQUE = 255
+        private const val LANGUAGE_FADE_MS = 180L
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         locales = resources.configuration.locales
+
         Notifier.createChannels(this)
-        Sync.schedulePeriodic(this)
-        if (Store.load(this) == null) Sync.now(this)
-        // A recreation reuses the last delivered intent; its address must not override the user's later choice.
-        if (savedInstanceState == null) selectFromIntent(intent)
+        SyncScheduler.schedulePeriodic(this)
+        if (FeedStorage.load(this) == null) SyncScheduler.now(this)
+
+        // A recreation reuses the last delivered intent; its address must not override the user's
+        // later choice.
+        if (savedInstanceState == null) selectPlaceFromIntent(intent)
 
         setContent {
             SvitlografTheme {
-                val backStack = rememberNavBackStack(Main)
+                val backStack = rememberNavBackStack(MainDestination)
+
                 NavDisplay(
                     backStack = backStack,
                     entryDecorators = listOf(
@@ -47,7 +65,7 @@ class MainActivity : AppCompatActivity() {
                         rememberViewModelStoreNavEntryDecorator(),
                     ),
                     entryProvider = entryProvider {
-                        entry<Main> { MainRoute() }
+                        entry<MainDestination> { MainScreen() }
                     },
                 )
             }
@@ -57,41 +75,62 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        selectFromIntent(intent)
+        selectPlaceFromIntent(intent)
     }
 
     override fun onResume() {
         super.onResume()
         // Language may have changed: refresh channel names and the home-screen widgets.
         Notifier.createChannels(this)
-        Widget.updateAll(this)
-        Alarms.reschedule(this)
-    }
-
-    private fun selectFromIntent(i: Intent?) {
-        val id = i?.getIntExtra(EXTRA_PLACE, -1) ?: -1
-        if (id > 0) Prefs(this).let { if (it.place(id) != null) it.selectedPlace = id }
+        WidgetUpdater.updateAll(this)
+        AlarmScheduler.reschedule(this)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
-        val changed = newConfig.locales != locales
-        val decor = window.decorView
+        val languageChanged = newConfig.locales != locales
         // Taken before recomposition: it still shows the old language.
-        val snapshot = if (changed && decor.isLaidOut && decor.width > 0 && decor.height > 0) {
-            decor.drawToBitmap().toDrawable(resources)
-        } else null
+        val oldLanguageSnapshot = if (languageChanged) snapshotWindow() else null
+
         super.onConfigurationChanged(newConfig)
-        // Below 33 AppCompat calls this directly, without dispatching to the views; Compose needs it.
-        if (Build.VERSION.SDK_INT < 33) decor.dispatchConfigurationChanged(newConfig)
-        if (!changed) return
+        // Below 33 AppCompat calls this directly, without dispatching to the views; Compose needs
+        // it.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            window.decorView.dispatchConfigurationChanged(newConfig)
+        }
+        if (!languageChanged) return
+
         locales = newConfig.locales
         Notifier.createChannels(this)
-        Widget.updateAll(this)
-        snapshot ?: return
+        WidgetUpdater.updateAll(this)
+        oldLanguageSnapshot?.let(::fadeOutSnapshot)
+    }
+
+    private lateinit var locales: LocaleList
+
+    private fun selectPlaceFromIntent(intent: Intent?) {
+        val placeId = intent?.getIntExtra(EXTRA_PLACE, -1) ?: -1
+        if (placeId <= 0) return
+
+        val prefs = PreferenceStorage(this)
+        if (prefs.place(placeId) != null) prefs.selectedPlace = placeId
+    }
+
+    /** A bitmap of the window as it looks now, or null before the first layout. */
+    private fun snapshotWindow(): BitmapDrawable? {
+        val decor = window.decorView
+        val laidOut = decor.isLaidOut && decor.width > 0 && decor.height > 0
+
+        return if (laidOut) decor.drawToBitmap().toDrawable(resources) else null
+    }
+
+    /** Lays [snapshot] over the window and fades it out, so the language switch cross-fades. */
+    private fun fadeOutSnapshot(snapshot: BitmapDrawable) {
+        val decor = window.decorView
         snapshot.setBounds(0, 0, decor.width, decor.height)
         decor.overlay.add(snapshot)
-        ValueAnimator.ofInt(255, 0).apply {
-            duration = 180
+
+        ValueAnimator.ofInt(OPAQUE, 0).apply {
+            duration = LANGUAGE_FADE_MS
             addUpdateListener { snapshot.alpha = it.animatedValue as Int }
             doOnEnd {
                 decor.overlay.remove(snapshot)
@@ -99,9 +138,5 @@ class MainActivity : AppCompatActivity() {
             }
             start()
         }
-    }
-
-    companion object {
-        const val EXTRA_PLACE = "place"
     }
 }

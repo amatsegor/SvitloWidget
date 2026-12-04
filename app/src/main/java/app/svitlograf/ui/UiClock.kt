@@ -1,7 +1,7 @@
 package app.svitlograf.ui
 
 import androidx.annotation.VisibleForTesting
-import app.svitlograf.KYIV
+import app.svitlograf.schedule.ScheduleCalculator.KYIV
 import java.time.LocalDateTime
 
 object UiClock {
