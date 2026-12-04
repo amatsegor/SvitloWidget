@@ -1,7 +1,7 @@
 import java.util.Properties
 
 plugins {
-    id("com.android.application")
+    alias(libs.plugins.android.application)
 }
 
 // Release signing comes from keystore.properties (not in git). Without it, release falls back to debug signing.
@@ -74,15 +74,15 @@ android {
 }
 
 dependencies {
-    implementation("androidx.work:work-runtime:2.11.2")
-    implementation("androidx.appcompat:appcompat:1.7.1")
-    implementation("com.google.android.material:material:1.14.0")
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.material)
 
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20240303")
-    testImplementation("org.robolectric:robolectric:4.17")
-    testImplementation("androidx.test:core:1.6.1")
-    testImplementation("androidx.work:work-testing:2.11.2")
+    testImplementation(libs.junit)
+    testImplementation(libs.json)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.work.testing)
 }
 
 tasks.withType<Test>().configureEach {

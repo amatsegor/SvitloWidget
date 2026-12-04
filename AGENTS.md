@@ -27,6 +27,7 @@ Android home-screen widget with Ukraine's rolling power-outage schedule for a ch
 
 ```
 app/build.gradle.kts            versionCode/versionName, flavors, R8, signing
+gradle/libs.versions.toml       Version catalog: dependency and plugin versions
 app/proguard-rules.pro          R8 keep rule for SyncWorker
 app/src/main/java/app/svitlograf/
   App.kt                        Application: applies DynamicColors
@@ -92,6 +93,8 @@ keystore.properties.example     Template for local signing config
 ## 4. Build and test
 
 Requirements: JDK 17+ (CI uses 21), Android SDK with compileSdk **37**, Gradle wrapper **9.6.0**, AGP **9.5.1** with built-in Kotlin (no separate Kotlin plugin). minSdk 26, targetSdk 37. Dependencies: WorkManager 2.11.2, AppCompat 1.7.1, Material 1.14.0; tests: Robolectric 4.17, JUnit 4.
+
+All dependency and plugin versions live in `gradle/libs.versions.toml`; build files use `libs.*` and `alias(libs.plugins.*)`. Bump versions there.
 
 ```sh
 ./gradlew testGithubDebugUnitTest testPlayDebugUnitTest   # all tests, both flavors (57 tests at 1.2.1)
