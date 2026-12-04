@@ -2,6 +2,8 @@ package app.svitlograf
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.content.Intent
+import android.os.Looper
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Bundle
@@ -10,11 +12,14 @@ import android.view.View
 import android.widget.FrameLayout
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
+import app.svitlograf.ui.UiClock
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -26,7 +31,7 @@ import java.time.LocalDateTime
 @Config(sdk = [34])
 class RenderTest {
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
-    private val out = File(System.getProperty("user.dir"), "build/renders").apply { mkdirs() }
+    private val out = File(System.getProperty("user.dir"), "build/renders/${BuildConfig.FLAVOR}").apply { mkdirs() }
     private val json = javaClass.getResource("/sample.json")!!.readText()
     private val feed = Parser.parse(json)
     private val odesa = feed.region("odeska-oblast")!!
@@ -37,6 +42,10 @@ class RenderTest {
             updatePlace(places.first().copy(region = "odeska-oblast", group = "2.1"))
             fetchedAt = System.currentTimeMillis() - 3 * 60_000
         }
+    }
+
+    @After fun reset() {
+        UiClock.fixed = null
     }
 
     private fun save(view: View, wPx: Int, hPx: Int, name: String, wallpaper: Int) {
@@ -107,19 +116,12 @@ class RenderTest {
     @Test @Config(qualifiers = "en-w411dp-h891dp-notnight-xxhdpi") fun widgetLightEn() = states("light_en", false)
     @Test @Config(qualifiers = "en-w411dp-h891dp-night-xxhdpi") fun widgetDarkEn() = states("dark_en", true)
 
-    private fun app(name: String) {
+    private fun app(name: String, intent: Intent? = null) {
         WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
-        val act = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        val root = act.window.decorView
-        val w = ctx.resources.displayMetrics.widthPixels
-        val content = act.findViewById<View>(R.id.scroll)
-        content.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        val h = (content.measuredHeight + 160 * ctx.resources.displayMetrics.density).toInt().coerceAtMost(9000)
-        root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
-        root.layout(0, 0, w, h)
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        root.draw(Canvas(bmp))
-        File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        UiClock.fixed = LocalDateTime.of(2026, 11, 4, 13, 22)
+        val act = Robolectric.buildActivity(MainActivity::class.java, intent).setup().get()
+        shadowOf(Looper.getMainLooper()).idle()
+        captureFull(act, File(out, "$name.png"))
     }
 
     @Test @Config(qualifiers = "uk-w411dp-h891dp-notnight-xxhdpi") fun appLightUk() = app("app_light_uk")
@@ -146,15 +148,9 @@ class RenderTest {
         prefs.updatePlace(prefs.places.first().copy(name = "Дім"))
         prefs.updatePlace(prefs.addPlace("Робота").copy(region = "kyiv", group = "3.1"))
         prefs.addPlace("Мама")
-        val intent = android.content.Intent(ctx, WidgetConfigActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 7)
-        val act = Robolectric.buildActivity(WidgetConfigActivity::class.java, intent).setup().get()
-        val root = act.window.decorView
-        val w = ctx.resources.displayMetrics.widthPixels
-        val h = ctx.resources.displayMetrics.heightPixels
-        root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
-        root.layout(0, 0, w, h)
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        root.draw(Canvas(bmp))
-        File(out, "config_uk.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val intent = Intent(ctx, MainActivity::class.java)
+            .setAction(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 7)
+        app("config_uk", intent)
     }
 }

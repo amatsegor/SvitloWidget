@@ -86,7 +86,7 @@ Schedules come from the open [UA-power-outages-monitor](https://github.com/chaic
 
 ## Build
 
-Requires JDK 17+ and the Android SDK (compileSdk 37). Gradle 9.6, AGP 9.5 with built-in Kotlin.
+Requires JDK 25 (the Gradle daemon JVM; auto-provisioned by Gradle) and the Android SDK (compileSdk 37.1). Gradle 9.6, AGP 9.5 with built-in Kotlin, Jetpack Compose.
 
 Two flavors:
 
@@ -96,7 +96,7 @@ Two flavors:
 | `play` | Google Play (AAB) | No self-updates, exact alarms only if the user allows them, battery settings list instead of the direct request |
 
 ```sh
-./gradlew testGithubDebugUnitTest testPlayDebugUnitTest   # tests + renders in app/build/renders
+./gradlew testGithubDebugUnitTest testPlayDebugUnitTest   # tests + renders in app/build/renders/<flavor>
 ./gradlew assembleGithubRelease                            # APK for sideloading / updates
 ./gradlew bundlePlayRelease                                # AAB for Google Play
 ```
