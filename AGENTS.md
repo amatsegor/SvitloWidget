@@ -29,21 +29,46 @@ Android home-screen widget with Ukraine's rolling power-outage schedule for a ch
 app/build.gradle.kts            versionCode/versionName, flavors, R8, signing
 gradle/libs.versions.toml       Version catalog: dependency and plugin versions
 app/proguard-rules.pro          R8 keep rule for SyncWorker
-app/src/main/java/app/svitlograf/
-  Store.kt                      Prefs (SharedPreferences "places", settings, cached feed) + Store.sync() download
-  Schedule.kt                   Parser for the source JSON, DaySlots (48 half-hour slots), Logic, Snapshot, Kyiv-time helpers
-  Places.kt                     Place = one address (id, name, region, group, alert settings); Schedules grouping
-  Alarms.kt                     SyncWorker (WorkManager, 15 min), exact alarms: widget ticks + pre-outage reminders
-  Notifier.kt                   Notifications (new/changed schedule, reminder, update available)
-  Widget.kt                     AppWidgetProvider, RemoteViews build, WidgetFit (layout chooser per size)
-  Timeline.kt                   Draws today/tomorrow bars as ALPHA_8 bitmaps tinted by theme colours
-  Updates.kt                    Self-update client: latest.json, download, size + SHA-256 check
-  AppLanguage.kt                In-app language + Context.localized() for background code
-  MainActivity.kt               Compose host for the settings screen (Navigation 3); installs the splash; language switch without recreation
-  WidgetConfigActivity.kt       Widget address picker (APPWIDGET_CONFIGURE, widget_info.xml): empty taskAffinity, theme without the splash
-  ui/                           Compose theme, components, MainScreen/MainRoute/MainViewModel, WidgetConfigScreen/Route/ViewModel, Nav keys, SystemActions, UiClock
-app/src/github/                 Installer.kt (FileProvider + system installer), extra permissions
-app/src/play/                   Installer.kt stub (no self-updates)
+config/detekt/detekt.yml        detekt overrides on top of the default rules
+app/src/main/java/app/svitlograf/   Packages by type; names are nouns (models) and actors (*Storage, *Scheduler, *Renderer, *ViewModel)
+  MainActivity, WidgetConfigActivity, Widget (AppWidgetProvider), AlarmReceiver, SyncWorker
+                                Android components stay in the root package: launchers, widget_info.xml and WorkManager
+                                store these class names, so never move or rename them
+  model/                        Place, Region, Feed, DaySlots (48 half-hour slots), Interval, Power, PowerSnapshot,
+                                ScheduleChange, FollowedSchedule (places sharing a schedule), Release, GroupComparator
+  schedule/                     FeedParser (source JSON), ScheduleCalculator (intervals, KYIV zone, millisBetween),
+                                ScheduleFormatter (times, day labels), ScheduleChangeDetector (new/changed days)
+  storage/                      PreferenceStorage (SharedPreferences "svitlograf": places, widget bindings, settings,
+                                notification state), FeedStorage (feed.json + in-memory parse cache)
+  sync/                         FeedFetcher (download, ETag), FeedSynchronizer (fetch → announce → widgets + alarms),
+                                ChangeAnnouncer (schedule/emergency notifications), SyncScheduler (WorkManager, 15 min)
+  alarm/                        AlarmScheduler: exact alarms for widget ticks and pre-outage reminders
+  notification/                 Notifier (channels; new/changed schedule, reminder, emergency, update available)
+  localization/                 AppLanguage (SYSTEM/UKRAINIAN/ENGLISH), LanguageManager (selected/select),
+                                Context.localized() / withLanguage(language) / locale() / language()
+  update/                       UpdateManager (latest.json, download, size + SHA-256 check),
+                                UpdateInstaller (interface each flavor's ApkInstaller implements)
+  widget/                       WidgetRenderer (entry point), WidgetData (incl. language), WidgetPlan, WidgetTexts,
+                                UpcomingRow, WidgetViews (RemoteViews binding), WidgetClicks (tap PendingIntents),
+                                WidgetUpdater, WidgetOptions (launcher-style size bundle)
+    layout/                     WidgetLayoutPlanner, WidgetSize, WidgetContent, WidgetLayout
+    timeline/                   TimelinePainter (ALPHA_8 bars), TimelineContent, TimelineStyle, TimelineLayers
+  ui/                           PlaceLabel.kt (Place.label()), UiClock (pinnable schedule clock for tests)
+    theme/                      SvitlografTheme, Shape.kt (segmented-card shapes: SegSingle/SegTop/SegMid/SegBottom,
+                                segShape(index, count))
+    component/                  Reusable composables, one per file with previews (PlaceEditor, PlaceSection,
+                                RegionField, GroupChips, UpdateCard, WidgetPreview, …), PlaceEditorState/
+                                PlaceEditorActions, PlaceSectionState/PlaceSectionActions
+    navigation/                 MainDestination (Navigation 3 key)
+    system/                     AppPermission.kt (enum of missing permissions), NotificationPermission.kt
+                                (NotificationPermissionRequest), SystemActions (settings intents, pin widget)
+    main/                       MainScreen, MainViewModel, MainUiState, MainEffect, MainEffectHandler, MainActions,
+                                MainActionRouter
+    widgetconfig/               WidgetConfigScreen, WidgetConfigViewModel, WidgetConfigUiState
+    preview/                    Fake data for @Previews only: PreviewFakes (shared domain data), MainScreenFakes,
+                                PlaceEditorFakes, PlaceSectionFakes, WidgetConfigFakes, WidgetDataFakes
+app/src/github/                 update/ApkInstaller.kt (FileProvider + system installer), extra permissions
+app/src/play/                   update/ApkInstaller.kt no-op (no self-updates)
 app/src/main/res/layout/        widget.xml, widget_row.xml (no app layouts; the UI is Compose)
 app/src/main/res/xml/           widget_info.xml (min resize 180×80 dp), locales_config.xml
 app/src/test/                   Robolectric tests + resources/sample.json (real feed snapshot)
@@ -60,24 +85,33 @@ keystore.properties.example     Template for local signing config
 
 ## 3. How it works
 
-**Data source.** `SOURCE_URL` in `Store.kt`:
+**Data source.** `SOURCE_URL` in `sync/FeedFetcher.kt`:
 `https://raw.githubusercontent.com/chaichuk/UA-power-outages-monitor/main/artifacts/last-message.json`
-(an open project that scrapes DTEK, YASNO and oblenergo sites every ~5 min). Format: `regions[]` with `cpu` (region id, e.g. `odeska-oblast`), `name_ua`, `name_en`, `emergency` (bool), `schedule[group][YYYY-MM-DD]["HH:MM"]` where `1` = power on, anything else = off, 48 half-hour slots. Parsed by `Parser` in `Schedule.kt`. ~7 KB per check.
+(an open project that scrapes DTEK, YASNO and oblenergo sites every ~5 min). Format: `regions[]` with `cpu` (region id, e.g. `odeska-oblast`), `name_ua`, `name_en`, `emergency` (bool), `schedule[group][YYYY-MM-DD]["HH:MM"]` where `1` = power on, anything else = off, 48 half-hour slots. Parsed by `FeedParser`. ~7 KB per check.
 
-**Sync.** `SyncWorker` runs every 15 min (network required) via WorkManager unique work `"sync"`; `Sync.now()` for a manual/expedited refresh. After sync it compares old vs new schedule per address and fires "new schedule for tomorrow" / "today's schedule changed" notifications. If the source falls behind, the widget marks the update time with ⚠.
+**Sync.** `SyncWorker` runs every 15 min (network required) via WorkManager unique work `"sync"`; `SyncScheduler.now()` for a manual/expedited refresh. The worker calls `FeedSynchronizer.sync()`: `FeedFetcher` downloads the feed, then `ChangeAnnouncer` (with `ScheduleChangeDetector`) compares old vs new schedule per followed schedule (`FollowedSchedule`: addresses sharing a region + group) and fires "new schedule for tomorrow" / "today's schedule changed" notifications. If the source falls behind, the widget marks the update time with ⚠.
 
-**Time.** All schedule math is in Kyiv wall-clock time; `kyivMillisBetween` handles the DST switch night. Groups sort naturally via `GroupOrder` (1.1, 1.2 … 10.1).
+**Time.** All schedule math is in Kyiv wall-clock time (`ScheduleCalculator.KYIV`); `ScheduleCalculator.millisBetween` handles the DST switch night. Groups sort naturally via `GroupComparator` (1.1, 1.2 … 10.1). `PowerSnapshot.build(region, group, now)` gives the current power state, next switch and today/tomorrow `DaySlots`.
 
-**Addresses.** Stored as a JSON list in prefs key `places`; each widget id maps to a place id. One widget per address, several widgets can show the same one. Notification settings are per address.
+**Addresses.** `Place` objects, stored by `PreferenceStorage` as a JSON list in prefs key `places`; each widget id maps to a place id. One widget per address, several widgets can show the same one. Notification settings are per address.
 
-**Alarms.** Exact alarms tick the widget at each switch moment and fire reminders N minutes (5–60, user setting) before an outage. GitHub flavor uses `USE_EXACT_ALARM`; Play flavor uses `SCHEDULE_EXACT_ALARM` only if the user allows it.
+**Alarms.** `AlarmScheduler.reschedule()` sets exact alarms (received by `AlarmReceiver`) that tick the widget at each switch moment and fire reminders N minutes (5–60, user setting) before an outage. GitHub flavor uses `USE_EXACT_ALARM`; Play flavor uses `SCHEDULE_EXACT_ALARM` only if the user allows it (`AlarmScheduler.canScheduleExact()`).
 
-**Widget rendering.** `Widget.build(...)` creates `RemoteViews`:
-- The timeline is drawn as ALPHA_8 mask bitmaps (`Timeline.kt`) and tinted with theme colours, so light/dark and Material You work without redrawing.
-- `WidgetFit.choose(heightDp, widthDp, fontScale, lineCounts, alertLines, listCount)` picks the layout for the current size: mini (status + next switch time), pill-only, medium (bars + intervals), tall (bars + "Upcoming outages" list, thicker bars, bigger status). Narrow widths use a shorter countdown label and hide refresh/badge. Wrapped text lines are measured with `StaticLayout` so nothing gets clipped at large font scales.
-- Size comes from `OPTION_APPWIDGET_MIN_WIDTH` / `OPTION_APPWIDGET_MAX_HEIGHT`.
+**Widget rendering.** `WidgetData` is pure data for one render: place, region, `manyPlaces`, `fetchedAt`, `language` (the `AppLanguage` picked in the app) and the clocks; `WidgetData.from(prefs, place, region, language, now)` builds it. `WidgetUpdater` builds one per widget (language from `LanguageManager.selected(ctx)`, taps from `WidgetClicks.create(ctx, placeId, clickCode = widgetId)`) and calls `WidgetRenderer.build(context, data, options, clicks: WidgetClicks?)`, which applies `context.withLanguage(data.language)` and returns `RemoteViews`:
+- `WidgetPlan.create(ctx, data, options)` works out the render: the `PowerSnapshot`, the texts (`WidgetTexts`), the upcoming-outage rows (`UpcomingRow`) and the layout. `WidgetViews(ctx, plan).bind(clicks)` then fills the RemoteViews one part at a time; null `clicks` leaves the widget untappable.
+- `WidgetClicks` (`open` / `refresh` PendingIntents) is created apart from the views because a PendingIntent needs the system's activity manager, which Android Studio previews don't have.
+- `WidgetLayoutPlanner.choose(size: WidgetSize, content: WidgetContent)` picks the `WidgetLayout` for the current size: mini (status + next switch time), pill-only, medium (bars + intervals), tall (bars + "Upcoming outages" list, thicker bars, bigger status). Narrow widths use a shorter countdown label and hide refresh/badge. `WidgetContent` carries the wrapped line counts of the interval texts and emergency banner, measured with `StaticLayout` in `WidgetPlan`, so nothing gets clipped at large font scales.
+- The timeline is drawn by `TimelinePainter(TimelineContent, TimelineStyle).paint()` as ALPHA_8 mask bitmaps (`TimelineLayers`) and tinted with theme colours in `widget.xml`, so light/dark and Material You work without redrawing. `TimelinePainter.heightDp()` is what the planner reserves for it.
+- Size comes from `OPTION_APPWIDGET_MIN_WIDTH` / `OPTION_APPWIDGET_MAX_HEIGHT` (`WidgetOptions.forSize(widthDp, heightDp)` builds such a bundle).
 
-**Language.** On Android 13+ the per-app language lives in `LocaleManager`; below 13 in prefs key `language`. Activities get it from AppCompat, but receivers/workers/widget do **not**, so every background entry point must use `context.localized()` (this was the 1.2.0 bug: the widget switched to the system language after a resize).
+**Language.** `AppLanguage` lists the choices (`SYSTEM`, `UKRAINIAN`, `ENGLISH`) with their stored tag; `AppLanguage.ofTexts(locale)` maps any locale to the language the texts are shown in (Ukrainian, otherwise English). `LanguageManager.selected(ctx)` reads the pick and `LanguageManager.select(ctx, language)` stores it and applies it through `AppCompatDelegate.setApplicationLocales`. On Android 13+ the per-app language lives in `LocaleManager`; below 13 in prefs key `language`. Activities get it from AppCompat, but receivers/workers/widget do **not**, so background code must localize its context explicitly (this was the 1.2.0 bug: the widget switched to the system language after a resize): notifications and `ScheduleFormatter` use `context.localized()`; the widget carries the language in `WidgetData.language` and `WidgetRenderer` applies it with `Context.withLanguage(language)`, which asks no system service, so previews can render it. `Context.language()` gives the texts' language tag. In Compose, read the language from `LocalLocale.current` (e.g. `AppLanguage.ofTexts(LocalLocale.current.platformLocale)`) and strings with `stringResource`, so the UI follows the in-app switch without recreating the activity.
+
+**App UI.** Compose only. `MainActivity` hosts a Navigation 3 `NavDisplay` with one entry, `MainDestination` → `MainScreen()`; `WidgetConfigActivity` sets `WidgetConfigScreen(widgetId, onDone)` directly. Each screen is split in two: the public composable gathers the dependencies (activity, ViewModel, effects) and a private `*Content` renders pure data:
+- `MainScreen()` gets `MainViewModel`, collects `MainUiState`, hands `MainEffect`s to `MainEffectHandler(activity)` (toasts, install permission, `ApkInstaller.install`), runs `NotificationPermissionRequest`, and calls `MainScreenContent(state, actions)` with a `MainActionRouter(viewModel, activity)`, which sends each action to the ViewModel or to a `ui/system` intent (`pinWidget`, settings screens, privacy).
+- `WidgetConfigScreen(widgetId, onDone)` gets `WidgetConfigViewModel` and calls `WidgetConfigScreenContent(state, onChoose, onNew)`.
+- Actions are interfaces with no-op defaults, so previews override nothing: `MainActions` extends `PlaceEditorActions` extends `PlaceSectionActions`.
+- `MainUiState.widget` is the selected address's `WidgetData`; `MainUiState.placeEditor` (`PlaceEditorState`: `places`, `canAdd`, `showDelete`, `widget`, `section` = `MainUiState.placeSection`) feeds `PlaceEditor(state, actions)`.
+- `WidgetPreview(data, modifier)` renders the widget itself: `WidgetRenderer.build` with `WidgetOptions.forSize(width, 260)`, rebuilt when the data, width or app language changes. Under `LocalInspectionMode` it passes `clicks = null`, so Android Studio previews render it.
 
 **Flavors.**
 
@@ -86,7 +120,8 @@ keystore.properties.example     Template for local signing config
 | Distribution | sideloaded APK (GitHub Releases + self-update) | Google Play AAB |
 | `UPDATES_URL` | `https://beta.decadance.me/svitlograf` | empty → updates off |
 | Extra permissions | `REQUEST_INSTALL_PACKAGES`, `USE_EXACT_ALARM`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, FileProvider | none of these |
-| Battery | direct exemption request | opens battery settings list |
+| `ApkInstaller` (`UpdateInstaller`) | FileProvider + system installer | no-op, never installs |
+| Battery (`requestBatteryExemption()`) | direct exemption request | opens battery settings list |
 
 ---
 
@@ -94,11 +129,14 @@ keystore.properties.example     Template for local signing config
 
 Requirements: JDK 25 for the Gradle daemon (`gradle/gradle-daemon-jvm.properties`, generated by `updateDaemonJvm`; Gradle auto-provisions it via foojay, CI uses JDK 25), Android SDK with compileSdk **37.1** (Compose 1.13 needs it), Gradle wrapper **9.6.0**, AGP **9.5.3** with built-in Kotlin; the Kotlin Compose and serialization compiler plugins in the catalog (`kotlin = 2.5.0`) must match the Kotlin version Gradle resolves for AGP (AGP 9.5.3 declares KGP 2.2.10 and is upgraded to 2.5.0 by the catalog plugins; check with `./gradlew :app:buildEnvironment`). Java source/target level stays 17. minSdk 26, targetSdk 37. Dependencies: WorkManager 2.12.0, AppCompat 1.8.0 (per-app language below Android 13), core-splashscreen 1.2.0, Compose BOM 2026.12.00 (Material 3 Expressive), Navigation 3, kotlinx-serialization 1.13.0; Material Components is not used; tests: Robolectric 4.18.1, JUnit 4.
 
+Static analysis is detekt 1.23.8 with `buildUponDefaultConfig` and the project overrides in `config/detekt/detekt.yml` (Compose naming, 100-char lines, guard-clause returns). CI runs `./gradlew detekt` before the tests; run it locally before proposing changes. Fix findings by refactoring, never by loosening the config or adding `@Suppress` (see §5).
+
 All dependency and plugin versions live in `gradle/libs.versions.toml`; build files use `libs.*` and `alias(libs.plugins.*)`. Bump versions there.
 
 ```sh
 ./gradlew testGithubDebugUnitTest testPlayDebugUnitTest   # all tests, both flavors (57 tests at 1.2.1)
 ./gradlew lintGithubRelease                                 # must stay at 0 errors
+./gradlew detekt                                            # static analysis, must pass (config/detekt/detekt.yml)
 ./gradlew assembleGithubRelease                             # signed APK for GitHub/updates
 ./gradlew bundlePlayRelease                                 # AAB for Google Play
 ```
@@ -106,11 +144,40 @@ All dependency and plugin versions live in `gradle/libs.versions.toml`; build fi
 - Outputs: `app/build/outputs/apk/github/release/app-github-release.apk`, `app/build/outputs/bundle/playRelease/`.
 - Robolectric downloads its android-all jars from `maven-central.storage-download.googleapis.com` (set in `app/build.gradle.kts`); the first test run needs network.
 - `GalleryTest` and `RenderTest` write PNG renders of the widget at many sizes, light and dark, to `app/build/renders/` (`RenderTest` also renders the app screens, with the schedule clock pinned, to `app/build/renders/<flavor>/`). Look at them after any UI change.
-- `WidgetFitTest` sweeps widths 180/250/340/420 dp × heights 80–520 dp at font scale 1.0 and 1.3 and asserts the real inflated layout fits. Any widget layout change must keep it green.
+- `WidgetLayoutPlannerTest` sweeps widths 180/250/340/420 dp × heights 80–520 dp at font scale 1.0 and 1.3 and asserts the real inflated layout fits. Any widget layout change must keep it green.
+- Quick compile check of both flavors: `./gradlew :app:compileGithubDebugUnitTestKotlin :app:compilePlayDebugUnitTestKotlin`.
 
 ---
 
-## 5. Signing (critical)
+## 5. Code style
+
+The owner reviews strictly. `ui/main/MainScreen.kt` is hand-formatted by the owner and is the reference for formatting.
+
+**Structure**
+1. A Compose screen file holds at most 2 `@Composable` functions plus its `@Preview`s. Every other composable goes to `ui/component/`, one per file, the file named after it.
+2. Every component in `ui/component/` has private `@Preview`s in its own file with realistic fake data, wrapped in `SvitlografTheme`: the Light + Dark pair `@Preview(name = "Light")` / `@Preview(name = "Dark", uiMode = Configuration.UI_MODE_NIGHT_YES)`, named `<Composable><State>Preview` (e.g. `PlaceSectionNoFeedPreview`).
+3. No trivial components: a 1–3 line composable (one styled `Text`) is inlined at its call sites. Extract a component only when it has real structure or behavior.
+4. Dumb UI: composables hold no data (no hardcoded option lists, language tags, reminder choices). Data comes from the model/domain layer through the UI state; components render what they get and report events.
+5. No fakes or helpers in composable files: they hold only composables and `@Preview`s. Preview fake data lives in `ui/preview/`; mapping/helper functions belong in the ViewModel, the UI state or their own type.
+6. Member order in every class/object/file: companion object, public vals, public funs, protected, then private (private vals, then private funs). Mind init order: a public val initialized from a private val declared below it is null at runtime; use constructor properties, `by lazy` or getters.
+7. Never `@Suppress` complexity rules (`LongParameterList`, `CyclomaticComplexMethod`, …) and never loosen `config/detekt/detekt.yml`; avoid other suppressions too (`MagicNumber`, `ReturnCount`, `TooGenericExceptionCaught`). Refactor instead: parameter objects, small classes, short functions, named constants, specific exception types.
+8. No tiny helper-only files: put helpers in the type that owns them. Prefer platform APIs over home-made ones.
+9. Meaningful names: no `p`, `r`, `v`, `sp`, `vm`, `w`, `h`, `val (s, iv)` etc. (`ctx` for a Context and `x`/`y` for coordinates are fine).
+10. Inside functions, group statements by meaning and separate the groups with one blank line. Comments only where they explain *why*; keep useful KDoc.
+11. Every `@Preview` must render in Android Studio (layoutlib): no system services, storage (`PreferenceStorage`, `FeedStorage`, `LanguageManager`) or ViewModel on a preview's path. Code that needs them is guarded (e.g. `LocalInspectionMode` in `WidgetPreview`) or kept out of the previewed composable.
+12. A composable that needs dependencies (activity, ViewModel, system services) is split in two: a public function that gathers them and a private `XContent(...)` that takes only pure data plus event lambdas/actions. Previews call `XContent` (e.g. `MainScreen()` → `MainScreenContent(state, actions)`, `WidgetConfigScreen(widgetId, onDone)` → `WidgetConfigScreenContent(state, onChoose, onNew)`).
+
+**Formatting**
+- Line width 100 (Android Studio's Kotlin default).
+- A call that doesn't fit on one line is chopped down: exactly one argument per line, nested calls too.
+- `Modifier` chains with 2+ calls: `Modifier` on its own line, each `.call()` on its own line below. A single call stays inline.
+- In a call with named arguments, pass `modifier = …` last (before the trailing lambda), never as a leading or middle positional argument. A call whose only argument is the modifier may keep it positional.
+- Bare literals whose meaning isn't obvious (numbers, strings, booleans) are passed as named arguments, one per line: `Release(versionCode = 99, versionName = "1.3.0", …)`, not `Release(99, "1.3.0", …)`.
+- One blank line between every pair of sibling components in a Compose layout body, including after a leading `Text`.
+
+---
+
+## 6. Signing (critical)
 
 - Release signing reads `keystore.properties` in the repo root (format in `keystore.properties.example`: `storeFile`, `storePassword`, `keyAlias=svitlo`, `keyPassword`). Without it the release build silently falls back to the **debug** key.
 - The keystore is **not** in git. The owner keeps `svitlograf.keystore` + `keystore.properties` privately; place them at `app/svitlograf.keystore` and `./keystore.properties`.
@@ -123,7 +190,7 @@ All dependency and plugin versions live in `gradle/libs.versions.toml`; build fi
 
 ---
 
-## 6. Update system (GitHub flavor)
+## 7. Update system (GitHub flavor)
 
 **Server.** The owner's Mac mini M4 serves static files from `~/services/updates/svitlograf/` (same setup as his Sleep Hub app). They are exposed through his existing Cloudflare tunnel at `https://beta.decadance.me/svitlograf/`. Files there:
 ```
@@ -146,10 +213,10 @@ privacy.html
 ```
 `file` must match `[A-Za-z0-9._-]+\.apk`. `notes` needs at least `en`.
 
-**Client (`Updates.kt`).**
-- Background: `SyncWorker` calls `Updates.checkInBackground()`, which checks at most every 6 h and posts one "update available" notification per version.
+**Client (`update/UpdateManager.kt`).**
+- Background: `SyncWorker` calls `UpdateManager.checkInBackground()`, which checks at most every 6 h and posts one "update available" notification per version.
 - Foreground: the app checks when opened (if the last check was more than 30 min ago) and shows an update card with the notes in the app language.
-- Download goes to `cacheDir/updates/<file>.part`, then size and SHA-256 are verified, then the file is handed to the system installer through FileProvider authority `app.svitlograf.updates`. Android asks once for "install unknown apps" permission.
+- Download goes to `cacheDir/updates/<file>.part`, then size and SHA-256 are verified, then `MainViewModel` emits `MainEffect.Install` and `MainEffectHandler` hands the file to `ApkInstaller.install()`, which opens the system installer through FileProvider authority `app.svitlograf.updates`. Android asks once for "install unknown apps" permission (`ApkInstaller.canInstall()` / `openInstallPermission()`).
 - An update is offered only when `versionCode` in the feed is greater than the installed one.
 
 **Publishing (`scripts/publish-update.sh`).**
@@ -168,7 +235,7 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 
 ---
 
-## 7. Release checklist
+## 8. Release checklist
 
 1. Bump `versionCode` (+1) and `versionName` in `app/build.gradle.kts`.
 2. Add `release/<versionName>.json` with short uk/en notes (1–2 sentences each, user-facing).
@@ -181,29 +248,29 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 
 ---
 
-## 8. Known pitfalls
+## 9. Known pitfalls
 
 - **RemoteViews** accepts only whitelisted views. A plain `<View>` in `widget.xml` makes the launcher show "Can't load widget". Use `FrameLayout` for spacers.
-- Widget, notifications, receivers and workers must use `context.localized()`, never the raw context, or the language falls back to the system one.
-- Text in the widget must not wrap unexpectedly at large font scales: keep `maxLines` on single-line views, measure multi-line text with `StaticLayout`, update `WidgetFit` and its test together.
+- Widget, notifications, receivers and workers must never use the raw context for texts, or the language falls back to the system one: notifications use `context.localized()`, the widget renders in `WidgetData.language` via `Context.withLanguage`.
+- Text in the widget must not wrap unexpectedly at large font scales: keep `maxLines` on single-line views, measure multi-line text with `StaticLayout`, update `WidgetLayoutPlanner` and its test together.
 - Keep the `play` flavor free of `REQUEST_INSTALL_PACKAGES`, `USE_EXACT_ALARM` and the direct battery request; Play policy rejects them for this kind of app.
 - Schedule edge cases already covered by `RegressionTest`: no schedule published for today, switching back to a group (no false "new schedule"), DST night countdown, emergency mode.
-- The data source is a third-party repo. If its JSON format changes, `Parser` and `sample.json` need updating; the app must never crash on bad input (it keeps the last good cache).
+- The data source is a third-party repo. If its JSON format changes, `FeedParser` and `sample.json` need updating; the app must never crash on bad input (it keeps the last good cache).
 - The release build uses R8 code and resource shrinking (`isMinifyEnabled = true`, `isShrinkResources = true`, `app/proguard-rules.pro`), and disables AAB language splitting (`bundle.language.enableSplit = false`) so the in-app language switcher works on Google Play installs.
-- The main-screen widget preview is RemoteViews applied with the application context inside `AndroidView`; the AppCompat inflater swaps in views RemoteViews cannot drive.
+- The main-screen widget preview (`ui/component/WidgetPreview`, fed by `MainUiState.widget`) is RemoteViews applied with the application context inside `AndroidView`; the AppCompat inflater swaps in views RemoteViews cannot drive.
 - The language switch relies on `configChanges=locale|layoutDirection` plus `decorView.dispatchConfigurationChanged` below Android 13; never `recreate()` or re-key content on the locale (loses scroll and text state).
-- `WidgetConfigActivity` is the widget picker: a separate AppCompat activity (AppCompat applies the in-app language below Android 13) hosting `WidgetConfigRoute`, with `Theme.Svitlograf.Config` (no splash), `taskAffinity=""` and `excludeFromRecents`. Keep its component name: `widget_info.xml` and placed widgets point to it. It must not run main-app side effects (channels, sync); `MainActivity` has no config mode.
+- `WidgetConfigActivity` is the widget picker: a separate AppCompat activity (AppCompat applies the in-app language below Android 13) hosting `WidgetConfigScreen`, with `Theme.Svitlograf.Config` (no splash), `taskAffinity=""` and `excludeFromRecents`. Keep its component name: `widget_info.xml` and placed widgets point to it. It must not run main-app side effects (channels, sync); `MainActivity` has no config mode.
 - Splash: only `MainActivity` has it. Its manifest theme is `Theme.Svitlograf.Starting` (core-splashscreen, `icon_bg` background, `ic_splash`), and `installSplashScreen()` must run before `enableEdgeToEdge()` and `super.onCreate` (it swaps to `Theme.Svitlograf`; without it AppCompat throws). `ic_splash` is `ic_launcher_fg` scaled 0.9 to fit the 72-unit splash circle: change both together (`SplashTest` checks the fit).
 - Multiple agents (Antigravity and Claude) share this file (`CLAUDE.md` points here). Always `git pull` before starting work and update the current release / version history after publishing.
 
 ---
 
-## 9. Open items / ideas
+## 10. Open items / ideas
 
 - Google Play publication: listing text, graphics and 9:16 screenshots are in `docs/play/`. Account `decadance-dev` is awaiting ID verification; next steps: confirm phone, upload `app-play-release.aab` with Play App Signing key export (`pepk.jar` from `app/svitlograf.keystore` for seamless upgrade), fill Data safety/App content forms, run 12-tester 14-day closed test.
 - Optional: move the update server to GitHub Releases as a fallback if the Mac mini or the tunnel is offline (currently the app silently keeps the installed version).
 
-## 10. Version history
+## 11. Version history
 
 | Version | Code | What changed |
 |---|---|---|

@@ -11,6 +11,8 @@ import androidx.core.os.LocaleListCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
+import app.svitlograf.localization.AppLanguage
+import app.svitlograf.localization.LanguageManager
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,7 +29,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "uk")
 class WidgetConfigActivityTest {
-    private val ctx: Context get() = ApplicationProvider.getApplicationContext()
+    companion object {
+        private const val WIDGET_ID = 7
+    }
 
     @Before fun setup() {
         WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
@@ -37,39 +41,58 @@ class WidgetConfigActivityTest {
         AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
     }
 
-    private fun configure(id: Int? = null) = Intent(ctx, WidgetConfigActivity::class.java).apply {
-        action = AppWidgetManager.ACTION_APPWIDGET_CONFIGURE
-        if (id != null) putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-    }
-
     @Test fun showsPickerAndCancelsByDefault() {
-        val act = Robolectric.buildActivity(WidgetConfigActivity::class.java, configure(7)).setup().get()
+        val activity = launch(configureIntent(WIDGET_ID)).get()
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(Activity.RESULT_CANCELED, shadowOf(act).resultCode)
-        assertEquals(7, shadowOf(act).resultIntent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1))
-        assertFalse(act.isFinishing)
-        assertNull(shadowOf(act).lastRequestedPermission)
-        assertTrue(texts(act).contains(act.getString(R.string.widget_config_title)))
+
+        val shadowActivity = shadowOf(activity)
+        assertEquals(Activity.RESULT_CANCELED, shadowActivity.resultCode)
+        assertEquals(
+            WIDGET_ID,
+            shadowActivity.resultIntent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1),
+        )
+        assertFalse(activity.isFinishing)
+        assertNull(shadowActivity.lastRequestedPermission)
+        assertTrue(texts(activity).contains(activity.getString(R.string.widget_config_title)))
     }
 
     @Test fun withoutIdFinishes() {
-        val act = Robolectric.buildActivity(WidgetConfigActivity::class.java, configure()).setup().get()
-        assertTrue(act.isFinishing)
+        val activity = launch(configureIntent()).get()
+
+        assertTrue(activity.isFinishing)
     }
 
     @Test fun runsNoMainAppSideEffects() {
-        Robolectric.buildActivity(WidgetConfigActivity::class.java, configure(7)).setup()
+        launch(configureIntent(WIDGET_ID))
         shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(ctx.getSystemService(NotificationManager::class.java).notificationChannels.isEmpty())
-        val work = WorkManager.getInstance(ctx)
-        assertTrue(work.getWorkInfosForUniqueWork("sync").get().isEmpty())
-        assertTrue(work.getWorkInfosForUniqueWork("sync_now").get().isEmpty())
+
+        val notifications = ctx.getSystemService(NotificationManager::class.java)
+        assertTrue(notifications.notificationChannels.isEmpty())
+
+        val workManager = WorkManager.getInstance(ctx)
+        assertTrue(workManager.getWorkInfosForUniqueWork("sync").get().isEmpty())
+        assertTrue(workManager.getWorkInfosForUniqueWork("sync_now").get().isEmpty())
     }
 
-    @Test @Config(sdk = [30]) fun usesInAppLanguageBelow33() {
-        AppLanguage.set(ctx, "en")
-        val act = Robolectric.buildActivity(WidgetConfigActivity::class.java, configure(7)).setup().get()
+    @Test
+    @Config(sdk = [30])
+    fun usesInAppLanguageBelow33() {
+        LanguageManager.select(ctx, AppLanguage.ENGLISH)
+
+        val activity = launch(configureIntent(WIDGET_ID)).get()
         shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(texts(act).contains("Which address should this widget show?"))
+
+        assertTrue(texts(activity).contains("Which address should this widget show?"))
     }
+
+    private val ctx: Context get() = ApplicationProvider.getApplicationContext()
+
+    private fun configureIntent(widgetId: Int? = null) =
+        Intent(ctx, WidgetConfigActivity::class.java).apply {
+            action = AppWidgetManager.ACTION_APPWIDGET_CONFIGURE
+            if (widgetId != null) putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+        }
+
+    private fun launch(intent: Intent) =
+        Robolectric.buildActivity(WidgetConfigActivity::class.java, intent).setup()
 }

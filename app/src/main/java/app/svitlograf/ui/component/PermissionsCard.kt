@@ -1,0 +1,75 @@
+package app.svitlograf.ui.component
+
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import app.svitlograf.R
+import app.svitlograf.ui.system.AppPermission
+import app.svitlograf.ui.theme.SvitlografTheme
+
+/**
+ * Explains why the app needs more permissions, with a button per missing one in [permissions];
+ * [onAllow] gets the permission whose button was tapped.
+ */
+@Composable
+fun PermissionsCard(permissions: List<AppPermission>, onAllow: (AppPermission) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+
+    SegCard(color = colors.tertiaryContainer, modifier = Modifier.padding(top = 24.dp)) {
+        Text(
+            stringResource(R.string.section_permissions),
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.onTertiaryContainer,
+        )
+
+        Text(
+            stringResource(R.string.permissions_sub),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onTertiaryContainer,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+
+        permissions.forEachIndexed { index, permission ->
+            Button(
+                onClick = { onAllow(permission) },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.tertiary,
+                    contentColor = colors.onTertiary
+                ),
+                modifier = Modifier.padding(top = if (index == 0) 12.dp else 4.dp),
+            ) { Text(stringResource(permission.label)) }
+        }
+    }
+}
+
+@Preview(name = "Light")
+@Preview(name = "Dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PermissionsCardAllPreview() = SvitlografTheme {
+    Surface {
+        Column(Modifier.padding(16.dp)) {
+            PermissionsCard(AppPermission.entries, onAllow = {})
+        }
+    }
+}
+
+@Preview(name = "Light")
+@Preview(name = "Dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PermissionsCardSinglePreview() = SvitlografTheme {
+    Surface {
+        Column(Modifier.padding(16.dp)) {
+            PermissionsCard(AppPermission.entries.take(1), onAllow = {})
+        }
+    }
+}
