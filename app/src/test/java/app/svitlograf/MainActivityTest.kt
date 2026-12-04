@@ -1,16 +1,12 @@
 package app.svitlograf
 
 import android.Manifest
-import android.app.Activity
-import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -22,31 +18,11 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "uk")
-class MainActivityModeTest {
+class MainActivityTest {
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
 
     @Before fun setup() {
         WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
-    }
-
-    private fun configure(id: Int? = null) = Intent(ctx, MainActivity::class.java).apply {
-        action = AppWidgetManager.ACTION_APPWIDGET_CONFIGURE
-        if (id != null) putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-    }
-
-    @Test fun configureModeShowsPickerAndCancelsByDefault() {
-        val act = Robolectric.buildActivity(MainActivity::class.java, configure(7)).setup().get()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(Activity.RESULT_CANCELED, shadowOf(act).resultCode)
-        assertEquals(7, shadowOf(act).resultIntent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1))
-        assertFalse(act.isFinishing)
-        assertNull(shadowOf(act).lastRequestedPermission)
-        assertTrue(texts(act).contains(act.getString(R.string.widget_config_title)))
-    }
-
-    @Test fun configureWithoutIdFinishes() {
-        val act = Robolectric.buildActivity(MainActivity::class.java, configure()).setup().get()
-        assertTrue(act.isFinishing)
     }
 
     @Test fun plainLaunchShowsSettingsAndAsksForNotifications() {

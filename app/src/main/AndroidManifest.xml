@@ -19,6 +19,7 @@
             android:configChanges="locale|layoutDirection"
             android:exported="true"
             android:launchMode="singleTop"
+            android:theme="@style/Theme.Svitlograf.Starting"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -26,15 +27,18 @@
             </intent-filter>
         </activity>
 
-        <!-- Widget configure entry point (widget_info.xml): runs MainActivity in config mode -->
-        <activity-alias
+        <!-- Widget configure entry point (widget_info.xml): the address picker, without the splash -->
+        <activity
             android:name=".WidgetConfigActivity"
+            android:excludeFromRecents="true"
             android:exported="true"
-            android:targetActivity=".MainActivity">
+            android:taskAffinity=""
+            android:theme="@style/Theme.Svitlograf.Config"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
-        </activity-alias>
+        </activity>
 
         <receiver
             android:name=".Widget"

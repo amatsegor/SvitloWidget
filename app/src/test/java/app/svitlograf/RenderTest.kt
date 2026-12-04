@@ -1,5 +1,6 @@
 package app.svitlograf
 
+import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
@@ -116,10 +117,10 @@ class RenderTest {
     @Test @Config(qualifiers = "en-w411dp-h891dp-notnight-xxhdpi") fun widgetLightEn() = states("light_en", false)
     @Test @Config(qualifiers = "en-w411dp-h891dp-night-xxhdpi") fun widgetDarkEn() = states("dark_en", true)
 
-    private fun app(name: String, intent: Intent? = null) {
+    private fun app(name: String, intent: Intent? = null, cls: Class<out Activity> = MainActivity::class.java) {
         WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
         UiClock.fixed = LocalDateTime.of(2026, 11, 4, 13, 22)
-        val act = Robolectric.buildActivity(MainActivity::class.java, intent).setup().get()
+        val act = Robolectric.buildActivity(cls, intent).setup().get()
         shadowOf(Looper.getMainLooper()).idle()
         captureFull(act, File(out, "$name.png"))
     }
@@ -148,9 +149,9 @@ class RenderTest {
         prefs.updatePlace(prefs.places.first().copy(name = "Дім"))
         prefs.updatePlace(prefs.addPlace("Робота").copy(region = "kyiv", group = "3.1"))
         prefs.addPlace("Мама")
-        val intent = Intent(ctx, MainActivity::class.java)
+        val intent = Intent(ctx, WidgetConfigActivity::class.java)
             .setAction(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 7)
-        app("config_uk", intent)
+        app("config_uk", intent, WidgetConfigActivity::class.java)
     }
 }
