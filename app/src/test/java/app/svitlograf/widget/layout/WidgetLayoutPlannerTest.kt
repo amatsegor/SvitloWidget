@@ -2,11 +2,7 @@ package app.svitlograf.widget.layout
 
 import android.content.Context
 import android.view.View
-import android.view.ViewGroup
-import android.widget.FrameLayout
-import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
-import app.svitlograf.R
 import app.svitlograf.localization.LanguageManager
 import app.svitlograf.model.DaySlots
 import app.svitlograf.model.Place
@@ -14,8 +10,8 @@ import app.svitlograf.model.Region
 import app.svitlograf.schedule.FeedParser
 import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.widget.WidgetData
-import app.svitlograf.widget.WidgetOptions
-import app.svitlograf.widget.WidgetRenderer
+import app.svitlograf.widget.WidgetRender
+import app.svitlograf.widget.WidgetState
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,14 +63,14 @@ class WidgetLayoutPlannerTest {
             chosen,
         )
 
-        val measured = measure(odesa, heightDp = 205)
+        val shown = shown(odesa, heightDp = 205)
 
-        assertEquals(1, measured.lines)
-        assertEquals(0, measured.listRows)
+        assertEquals(1, shown.lines)
+        assertEquals(0, shown.listRows)
     }
 
     @Test fun tallWidgetShowsUpcomingOutagesInsteadOfEmptySpace() {
-        val tall = measure(withTomorrow(odesa), heightDp = 420)
+        val tall = shown(withTomorrow(odesa), heightDp = 420)
 
         assertTrue("list rows: ${tall.listRows}", tall.listRows >= 3)
         assertEquals(0, tall.lines)
@@ -95,21 +91,21 @@ class WidgetLayoutPlannerTest {
     }
 
     @Test fun shortWidgetDropsTimelineThenPill() {
-        val noTimeline = measure(odesa, heightDp = 130)
+        val noTimeline = shown(odesa, heightDp = 130)
 
         assertTrue(noTimeline.pill)
         assertFalse(noTimeline.timeline)
 
-        val mini = measure(odesa, heightDp = 90)
+        val mini = shown(odesa, heightDp = 90)
 
         assertFalse(mini.pill)
     }
 
     @Test fun narrowWidgetUsesShortCountdownLabel() {
-        assertEquals("до 10:30 · ", measure(odesa, heightDp = 260, widthDp = 200).label)
+        assertEquals("до 10:30 · ", shown(odesa, heightDp = 260, widthDp = 200).label)
         assertEquals(
             "Увімкнуть о 10:30 · через ",
-            measure(odesa, heightDp = 260, widthDp = 340).label,
+            shown(odesa, heightDp = 260, widthDp = 340).label,
         )
     }
 
@@ -128,23 +124,37 @@ class WidgetLayoutPlannerTest {
         },
     )
 
-    private fun measure(
-        region: Region,
-        heightDp: Int,
-        widthDp: Int = 340,
-        now: LocalDateTime = morning,
-    ): Measured {
+    private fun data(region: Region): WidgetData {
         val place = Place(id = 1, name = "", region = region.id, group = "2.1")
-        val data = WidgetData.from(
+
+        return WidgetData.from(
             PreferenceStorage(ctx),
             place,
             region,
             LanguageManager.selected(ctx),
-            now,
+            morning,
         )
-        val root = WidgetRenderer
-            .build(ctx, data, WidgetOptions.forSize(widthDp, heightDp), clicks = null)
-            .apply(ctx, FrameLayout(ctx)) as ViewGroup
+    }
+
+    /** What the widget shows at this size, from the state it is composed from. */
+    private fun shown(region: Region, heightDp: Int, widthDp: Int = 340): Shown {
+        val state = WidgetState.create(ctx, data(region), widthDp, heightDp)
+
+        return Shown(
+            lines = state.intervals?.lines()?.size ?: 0,
+            listRows = state.upcoming?.rows?.size ?: 0,
+            pill = state.countdown != null,
+            timeline = state.timeline != null,
+            label = state.countdown?.label,
+        )
+    }
+
+    /**
+     * The height the composed widget's content takes, dp: with an unspecified height the
+     * fillMaxSize root wraps its children instead of filling the widget.
+     */
+    private fun contentHeightDp(region: Region, heightDp: Int, widthDp: Int): Float {
+        val root = WidgetRender.inflate(ctx, data(region), widthDp, heightDp)
         val density = ctx.resources.displayMetrics.density
 
         root.measure(
@@ -152,44 +162,31 @@ class WidgetLayoutPlannerTest {
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
         )
 
-        val intervals = root.findViewById<TextView>(R.id.intervals)
-        val list = root.findViewById<ViewGroup>(R.id.upcoming)
-
-        val intervalLines = intervals.text.split('\n').size
-
-        return Measured(
-            heightDp = root.measuredHeight / density,
-            lines = if (intervals.visibility == View.VISIBLE) intervalLines else 0,
-            listRows = if (list.visibility == View.VISIBLE) list.childCount else 0,
-            pill = root.findViewById<View>(R.id.pill).visibility == View.VISIBLE,
-            timeline = root.findViewById<View>(R.id.timeline).visibility == View.VISIBLE,
-            label = root.findViewById<TextView>(R.id.next_label).text.toString(),
-        )
+        return root.measuredHeight / density
     }
 
     private fun sweep(region: Region, name: String) {
         // Below the header itself (~80dp) there's nothing left to drop.
-        val minimum = measure(region, heightDp = 40).heightDp
+        val minimum = contentHeightDp(region, heightDp = 40, widthDp = 340)
 
         for (widthDp in listOf(180, 250, 340, 420)) {
             for (heightDp in 80..520 step 10) {
-                val measured = measure(region, heightDp, widthDp)
+                val used = contentHeightDp(region, heightDp, widthDp)
                 if (heightDp >= minimum) {
                     assertTrue(
-                        "$name w=$widthDp h=$heightDp uses ${measured.heightDp}dp",
-                        measured.heightDp <= heightDp + 0.5f,
+                        "$name w=$widthDp h=$heightDp uses ${used}dp",
+                        used <= heightDp + 0.5f,
                     )
                 }
             }
         }
     }
 
-    private class Measured(
-        val heightDp: Float,
+    private class Shown(
         val lines: Int,
         val listRows: Int,
         val pill: Boolean,
         val timeline: Boolean,
-        val label: String,
+        val label: String?,
     )
 }

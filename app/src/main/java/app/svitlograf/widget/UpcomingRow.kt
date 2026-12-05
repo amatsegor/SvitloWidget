@@ -2,6 +2,7 @@ package app.svitlograf.widget
 
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.glance.Visibility
 import app.svitlograf.R
 import app.svitlograf.model.Interval
 import app.svitlograf.model.PowerSnapshot
@@ -88,4 +89,8 @@ class UpcomingRow(val day: String, val time: String, val duration: String, val o
             }
         }
     }
+
+    /** Only outages show the dot; notes keep its space, so the columns line up. */
+    val dotVisibility: Visibility
+        get() = if (outage) Visibility.Visible else Visibility.Invisible
 }

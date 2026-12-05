@@ -8,14 +8,16 @@ import app.svitlograf.storage.FeedStorage
 import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.widget.WidgetUpdater
 import java.time.LocalDateTime
+import kotlinx.coroutines.runBlocking
 
 /** Fetches the feed, announces what changed, and refreshes widgets and alarms. */
 object FeedSynchronizer {
+    /** Runs on the sync worker's thread; returns once the widgets are updated too. */
     fun sync(ctx: Context): Boolean {
         val result = FeedFetcher.fetch(ctx)
         if (result is FeedFetcher.Result.Updated) ChangeAnnouncer(ctx, result.feed).announce()
 
-        WidgetUpdater.updateAll(ctx)
+        runBlocking { WidgetUpdater.updateAllNow(ctx) }
         AlarmScheduler.reschedule(ctx)
 
         return result !is FeedFetcher.Result.Failed

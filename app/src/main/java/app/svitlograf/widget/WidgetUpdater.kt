@@ -1,43 +1,85 @@
 package app.svitlograf.widget
 
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
+import android.content.BroadcastReceiver
 import android.content.Context
-import app.svitlograf.Widget
-import app.svitlograf.localization.LanguageManager
-import app.svitlograf.storage.FeedStorage
-import app.svitlograf.storage.PreferenceStorage
+import android.util.Log
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.glance.GlanceId
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.state.updateAppWidgetState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.io.IOException
 
-/** Pushes fresh RemoteViews to placed widgets. */
+/**
+ * Re-renders placed widgets with fresh data. Each update bumps [REVISION] in the widget's Glance
+ * state, which makes [SvitlografWidget] load its data again.
+ */
 object WidgetUpdater {
-    fun update(ctx: Context, manager: AppWidgetManager, widgetId: Int) =
-        update(ctx, manager, intArrayOf(widgetId))
+    /** Changes on every update; [SvitlografWidget] reloads its data when it does. */
+    val REVISION: Preferences.Key<Long> = longPreferencesKey("revision")
 
-    /** Updates [widgetIds], loading the settings, the feed and the language once for them all. */
-    fun update(ctx: Context, manager: AppWidgetManager, widgetIds: IntArray) {
-        if (widgetIds.isEmpty()) return
+    /**
+     * Updates every placed widget in the background. A receiver passes its [pending] result
+     * (`goAsync()`), finished once the widgets are updated; null when it has none.
+     */
+    fun updateAll(ctx: Context, pending: BroadcastReceiver.PendingResult? = null) =
+        launch(pending) { updateAllNow(ctx) }
 
-        val prefs = PreferenceStorage(ctx)
-        val feed = FeedStorage.load(ctx)
-        val language = LanguageManager.selected(ctx)
+    /** Updates the widget [widgetId] in the background, like [updateAll]. */
+    fun update(ctx: Context, widgetId: Int, pending: BroadcastReceiver.PendingResult? = null) =
+        update(ctx, intArrayOf(widgetId), pending)
 
-        widgetIds.forEach { widgetId ->
-            val place = prefs.placeForWidget(widgetId)
-            val data = WidgetData.from(prefs, place, feed?.region(place?.region), language)
-            val clicks = WidgetClicks.create(ctx, place?.id, clickCode = widgetId)
-            val views = WidgetRenderer.build(
-                ctx,
-                data,
-                manager.getAppWidgetOptions(widgetId),
-                clicks,
-            )
+    /** Updates the widgets [widgetIds] in the background, like [updateAll]. */
+    fun update(
+        ctx: Context,
+        widgetIds: IntArray,
+        pending: BroadcastReceiver.PendingResult? = null,
+    ) = launch(pending) { widgetIds.forEach { updateNow(ctx, it) } }
 
-            manager.updateAppWidget(widgetId, views)
+    /** Updates every placed widget and returns when done; for callers off the main thread. */
+    suspend fun updateAllNow(ctx: Context) {
+        GlanceAppWidgetManager(ctx)
+            .getGlanceIds(SvitlografWidget::class.java)
+            .forEach { render(ctx, it) }
+    }
+
+    private const val TAG = "WidgetUpdater"
+
+    // Outlives the receivers and screens that start an update, so leaving them doesn't cancel it.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val widget = SvitlografWidget()
+
+    private fun launch(pending: BroadcastReceiver.PendingResult?, block: suspend () -> Unit) {
+        scope.launch {
+            try {
+                block()
+            } finally {
+                pending?.finish()
+            }
         }
     }
 
-    fun updateAll(ctx: Context) {
-        val manager = AppWidgetManager.getInstance(ctx)
-        update(ctx, manager, manager.getAppWidgetIds(ComponentName(ctx, Widget::class.java)))
+    private suspend fun updateNow(ctx: Context, widgetId: Int) {
+        try {
+            render(ctx, GlanceAppWidgetManager(ctx).getGlanceIdBy(widgetId))
+        } catch (error: IllegalArgumentException) {
+            // The widget was removed before the update ran.
+            Log.w(TAG, "No widget $widgetId", error)
+        }
+    }
+
+    private suspend fun render(ctx: Context, glanceId: GlanceId) {
+        try {
+            updateAppWidgetState(ctx, glanceId) { it[REVISION] = (it[REVISION] ?: 0L) + 1 }
+        } catch (error: IOException) {
+            // A new session loads fresh data anyway; only a running one misses this update.
+            Log.w(TAG, "Widget state not saved", error)
+        }
+
+        widget.update(ctx, glanceId)
     }
 }

@@ -18,7 +18,7 @@ class AlarmReceiver : BroadcastReceiver() {
             }
         }
 
-        WidgetUpdater.updateAll(ctx)
         AlarmScheduler.reschedule(ctx)
+        WidgetUpdater.updateAll(ctx, goAsync())
     }
 }

@@ -35,11 +35,11 @@ class WidgetTexts(
 
     /**
      * Header: with several addresses the widget says which one it shows; then when the data was
-     * fetched.
+     * fetched, except in the picker's demo.
      */
     fun subtitle(): String {
         val title = title()
-        if (data.fetchedAt == 0L) return title
+        if (data.fetchedAt == 0L || data.demo) return title
 
         val fetched = LocalDateTime.ofInstant(Instant.ofEpochMilli(data.fetchedAt), KYIV)
         val format = if (stale) R.string.updated_stale_fmt else R.string.updated_fmt

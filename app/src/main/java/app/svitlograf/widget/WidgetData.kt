@@ -1,11 +1,16 @@
 package app.svitlograf.widget
 
+import android.content.Context
 import android.os.SystemClock
 import app.svitlograf.localization.AppLanguage
+import app.svitlograf.localization.LanguageManager
+import app.svitlograf.model.DaySlots
 import app.svitlograf.model.Place
 import app.svitlograf.model.Region
 import app.svitlograf.schedule.ScheduleCalculator.KYIV
+import app.svitlograf.storage.FeedStorage
 import app.svitlograf.storage.PreferenceStorage
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 /**
@@ -29,6 +34,11 @@ class WidgetData(
     val now: LocalDateTime = LocalDateTime.now(KYIV),
     /** [SystemClock.elapsedRealtime] at [now]; the countdown chronometer runs on it. */
     val elapsedNow: Long = SystemClock.elapsedRealtime(),
+    /**
+     * The widget picker's demo (`WidgetData.demo()`): no fetch time, and the pill names the next
+     * switch without a live countdown, which would mean nothing there.
+     */
+    val demo: Boolean = false,
 ) {
     companion object {
         fun from(
@@ -45,6 +55,56 @@ class WidgetData(
             language = language,
             now = now,
         )
+
+        /** What the placed widget [widgetId] shows now, from the saved settings and feed. */
+        fun load(ctx: Context, widgetId: Int): WidgetData {
+            val prefs = PreferenceStorage(ctx)
+            val place = prefs.placeForWidget(widgetId)
+            val region = FeedStorage.load(ctx)?.region(place?.region)
+
+            return from(prefs, place, region, LanguageManager.selected(ctx))
+        }
+
+        /**
+         * What the widget picker shows in [language]: power on at 10:00 [today], group 2.1 off
+         * 14:00–18:00, then 06:00–10:00 and 18:00–22:00 tomorrow. Reads no storage.
+         */
+        fun demo(language: AppLanguage, today: LocalDate = LocalDate.now(KYIV)): WidgetData {
+            val now = today.atTime(DEMO_HOUR, 0)
+            val region = Region(
+                id = DEMO_REGION,
+                nameUk = "",
+                nameEn = "",
+                emergency = false,
+                groups = mapOf(
+                    DEMO_GROUP to listOf(
+                        demoDay(today, DEMO_TODAY_OUTAGES),
+                        demoDay(today.plusDays(1), DEMO_TOMORROW_OUTAGES),
+                    ),
+                ),
+            )
+
+            return WidgetData(
+                place = Place(id = 1, name = "", region = region.id, group = DEMO_GROUP),
+                region = region,
+                manyPlaces = false,
+                fetchedAt = now.atZone(KYIV).toInstant().toEpochMilli(),
+                language = language,
+                now = now,
+                demo = true,
+            )
+        }
+
+        private const val DEMO_REGION = "demo"
+        private const val DEMO_GROUP = "2.1"
+        private const val DEMO_HOUR = 10
+
+        /** The demo's outages today and tomorrow, as half-hour slot ranges. */
+        private val DEMO_TODAY_OUTAGES = listOf(28 until 36)
+        private val DEMO_TOMORROW_OUTAGES = listOf(12 until 20, 36 until 44)
+
+        private fun demoDay(date: LocalDate, outages: List<IntRange>) =
+            DaySlots(date, BooleanArray(DaySlots.SLOTS) { slot -> outages.any { slot in it } })
     }
 
     /** A schedule can be shown: the region is known and the address has a group. */

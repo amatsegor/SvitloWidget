@@ -1,8 +1,6 @@
 package app.svitlograf.widget
 
-import android.appwidget.AppWidgetManager
 import android.content.Context
-import android.os.Bundle
 import android.text.StaticLayout
 import android.text.TextPaint
 import app.svitlograf.R
@@ -30,27 +28,25 @@ class WidgetPlan private constructor(
     val layout: WidgetLayout,
 ) {
     companion object {
-        // Fallback size before the launcher reports one, dp.
-        private const val DEFAULT_WIDTH_DP = 340
-        private const val DEFAULT_HEIGHT_DP = 260
+        /** Rows of the upcoming outages list at most: a Glance column shows only 10 children. */
+        const val MAX_LIST_ROWS = 9
 
         /**
-         * [ctx] is already localized; [options] are the launcher's widget options (null: default
-         * size).
+         * Text size of the interval lines and the emergency banner, sp; their wrapped lines are
+         * counted at it.
          */
-        fun create(ctx: Context, data: WidgetData, options: Bundle?): WidgetPlan {
+        const val LINE_TEXT_SP = 12.5f
+
+        /** [ctx] is already localized; [size] is the whole widget's, with the font scale. */
+        fun create(ctx: Context, data: WidgetData, size: WidgetSize): WidgetPlan {
             val snapshot = PowerSnapshot.build(data.region, data.place?.group, data.now)
             val texts = WidgetTexts(ctx, data, snapshot)
-            val upcomingRows =
-                if (data.configured) UpcomingRow.listFor(ctx, snapshot, data.now) else emptyList()
+            val upcomingRows = if (data.configured) {
+                UpcomingRow.listFor(ctx, snapshot, data.now).take(MAX_LIST_ROWS)
+            } else {
+                emptyList()
+            }
 
-            val size = WidgetSize(
-                widthDp = options.sizeDp(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-                    ?: DEFAULT_WIDTH_DP,
-                heightDp = options.sizeDp(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
-                    ?: DEFAULT_HEIGHT_DP,
-                fontScale = ctx.resources.configuration.fontScale,
-            )
             val layout = WidgetLayoutPlanner.choose(
                 size,
                 content(ctx, size.contentWidthDp, texts, upcomingRows),
@@ -74,12 +70,14 @@ class WidgetPlan private constructor(
                 upcomingCount = upcomingRows.size,
             )
         }
-
-        private fun Bundle?.sizeDp(key: String): Int? = this?.getInt(key, 0)?.takeIf { it > 0 }
     }
 
     val configured: Boolean
         get() = data.configured
+
+    /** The widget picker's demo: no live countdown. */
+    val demo: Boolean
+        get() = data.demo
 
     val power: Power
         get() = snapshot.power
@@ -117,11 +115,6 @@ class WidgetPlan private constructor(
      * really takes.
      */
     private class TextLineCounter(ctx: Context, contentWidthDp: Int) {
-        companion object {
-            /** Text size of the interval lines and the emergency banner, sp. */
-            private const val LINE_TEXT_SP = 12.5f
-        }
-
         fun lineCount(text: String): Int =
             StaticLayout.Builder
                 .obtain(text, 0, text.length, paint, textWidthPx)

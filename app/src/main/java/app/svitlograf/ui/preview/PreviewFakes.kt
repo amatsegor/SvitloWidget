@@ -38,6 +38,11 @@ object PreviewFakes {
             "1.1" to days,
             "2.1" to days,
             "2.2" to days,
+            "2.3" to days,
+            "2.4" to days,
+            "2.5" to days,
+            "2.6" to days,
+            "2.7" to days
         ),
     )
 

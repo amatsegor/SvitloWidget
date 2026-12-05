@@ -3,9 +3,9 @@ package app.svitlograf.ui.widgetconfig
 import android.app.Application
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import androidx.glance.appwidget.R as GlanceR
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
-import app.svitlograf.R
 import app.svitlograf.Widget
 import app.svitlograf.model.Place
 import app.svitlograf.model.Power
@@ -36,7 +36,10 @@ class WidgetConfigViewModelTest {
 
         prefs = PreferenceStorage(ctx)
         val widgetManager = shadowOf(AppWidgetManager.getInstance(ctx))
-        widgetId = widgetManager.createWidget(Widget::class.java, R.layout.widget)
+        widgetId = widgetManager.createWidget(
+            Widget::class.java,
+            GlanceR.layout.glance_default_loading_layout,
+        )
     }
 
     @After fun reset() {

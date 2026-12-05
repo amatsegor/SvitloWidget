@@ -27,6 +27,7 @@ import app.svitlograf.sync.SyncScheduler
 import app.svitlograf.ui.main.MainScreen
 import app.svitlograf.ui.navigation.MainDestination
 import app.svitlograf.ui.theme.SvitlografTheme
+import app.svitlograf.widget.WidgetPreviewPublisher
 import app.svitlograf.widget.WidgetUpdater
 
 /**
@@ -49,6 +50,7 @@ class MainActivity : AppCompatActivity() {
         Notifier.createChannels(this)
         SyncScheduler.schedulePeriodic(this)
         if (FeedStorage.load(this) == null) SyncScheduler.now(this)
+        WidgetPreviewPublisher.refresh(this)
 
         // A recreation reuses the last delivered intent; its address must not override the user's
         // later choice.
@@ -102,6 +104,7 @@ class MainActivity : AppCompatActivity() {
         locales = newConfig.locales
         Notifier.createChannels(this)
         WidgetUpdater.updateAll(this)
+        WidgetPreviewPublisher.refresh(this)
         oldLanguageSnapshot?.let(::fadeOutSnapshot)
     }
 

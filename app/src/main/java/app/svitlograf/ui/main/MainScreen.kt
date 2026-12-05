@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Devices.FOLDABLE
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -129,6 +130,7 @@ private fun MainScreenContent(state: MainUiState, actions: MainActions) {
 }
 
 @Preview(name = "Light", heightDp = 1800)
+@Preview(name = "Light Fold", device = FOLDABLE)
 @Preview(name = "Dark", heightDp = 1800, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun MainScreenSinglePlacePreview() = SvitlografTheme {

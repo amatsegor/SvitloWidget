@@ -95,7 +95,10 @@ dependencies {
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.kotlinx.serialization.core)
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.preview)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.glance.appwidget.preview)
 
     testImplementation(libs.junit)
     testImplementation(libs.json)
