@@ -1,7 +1,7 @@
 package app.svitlograf.widget.timeline
 
 import app.svitlograf.model.DaySlots
-import java.time.LocalDateTime
+import kotlinx.datetime.LocalDateTime
 
 /**
  * What the timeline shows: both days' slots (null when unknown), the current moment and the row

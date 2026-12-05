@@ -8,9 +8,9 @@ import app.svitlograf.model.Interval
 import app.svitlograf.model.PowerSnapshot
 import app.svitlograf.schedule.ScheduleCalculator
 import app.svitlograf.schedule.ScheduleFormatter
-import java.time.LocalDate
-import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 
 /**
  * One line of the upcoming outages list on tall widgets: an outage, or a note about a day without
@@ -24,9 +24,9 @@ class UpcomingRow(val day: String, val time: String, val duration: String, val o
          */
         fun listFor(ctx: Context, snapshot: PowerSnapshot, now: LocalDateTime): List<UpcomingRow> {
             val days = listOfNotNull(snapshot.today, snapshot.tomorrow)
-            val ahead = ScheduleCalculator.intervals(days).filter { it.end.isAfter(now) }
+            val ahead = ScheduleCalculator.intervals(days).filter { it.end > now }
 
-            val noMoreToday = noMoreTodayRow(ctx, snapshot, ahead, now.toLocalDate())
+            val noMoreToday = noMoreTodayRow(ctx, snapshot, ahead, now.date)
             val outages = ahead.map { outageRow(ctx, it, now) }
             return listOfNotNull(noMoreToday) + outages + listOfNotNull(tomorrowRow(ctx, snapshot))
         }
@@ -37,7 +37,7 @@ class UpcomingRow(val day: String, val time: String, val duration: String, val o
             ahead: List<Interval>,
             today: LocalDate,
         ): UpcomingRow? {
-            val noneToday = ahead.none { it.start.toLocalDate() == today }
+            val noneToday = ahead.none { it.start.date == today }
 
             return if (snapshot.today != null && noneToday) {
                 note(ctx, R.string.today, R.string.row_no_more)
@@ -47,10 +47,10 @@ class UpcomingRow(val day: String, val time: String, val duration: String, val o
         }
 
         private fun outageRow(ctx: Context, outage: Interval, now: LocalDateTime): UpcomingRow {
-            val day = outage.start.toLocalDate()
+            val day = outage.start.date
             val label = when {
-                !outage.start.isAfter(now) -> R.string.now_label
-                day == now.toLocalDate() -> R.string.today
+                outage.start <= now -> R.string.now_label
+                day == now.date -> R.string.today
                 else -> R.string.tomorrow
             }
 

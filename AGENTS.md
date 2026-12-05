@@ -26,6 +26,20 @@ Android home-screen widget with Ukraine's rolling power-outage schedule for a ch
 ## 2. Repository layout
 
 ```
+settings.gradle.kts             Three modules: :app → :sharedUi → :shared
+shared/                         Kotlin Multiplatform, no Compose: android, iosArm64/iosSimulatorArm64, watchosArm64/watchosSimulatorArm64
+  src/commonMain/kotlin/        model/, schedule/ (kotlinx-datetime, kotlinx-serialization-json tree API), storage/ (PreferenceStorage
+                                over multiplatform-settings, FeedStorage over FeedFile), sync/FeedFetcher, localization/AppLanguage,
+                                ui/ (UiClock, MainViewModel + MainUiState/MainEffect/MainPlatform, WidgetConfigViewModel, state classes)
+  src/androidMain/kotlin/       PreferenceStorage(ctx), FeedStorage(ctx) factories, HttpFeedFetcher, Region.android.kt
+  src/appleMain/kotlin/         UrlSessionFeedFetcher (NSURLSession), Region.apple.kt
+  src/commonTest/kotlin/        Pure tests (kotlin.test, MapSettings); run as :shared:testAndroidHostTest
+sharedUi/                       Compose Multiplatform UI: android, iosArm64/iosSimulatorArm64 (Compose has no watchOS)
+  src/commonMain/kotlin/        theme/, ui/component/ (one composable per file with previews), screens (MainScreen, WidgetConfigScreen),
+                                ui/preview/ (fakes), MainHost, LocalWidgetPreview, Labels
+  src/commonMain/composeResources/  values + values-uk strings, drawable/ icons; `Res` class in app.svitlograf.sharedui.resources
+  src/androidMain/, iosMain/    expect/actual pieces: SvitlografTheme colours, NotificationPermissionRequest
+  src/androidHostTest/kotlin/   ComposeStringsTest (en/uk parity of the Compose strings)
 app/build.gradle.kts            versionCode/versionName, flavors, R8, signing
 gradle/libs.versions.toml       Version catalog: dependency and plugin versions
 app/proguard-rules.pro          R8 keep rule for SyncWorker
@@ -34,18 +48,12 @@ app/src/main/java/app/svitlograf/   Packages by type; names are nouns (models) a
   MainActivity, WidgetConfigActivity, Widget (GlanceAppWidgetReceiver), AlarmReceiver, SyncWorker
                                 Android components stay in the root package: launchers, widget_info.xml and WorkManager
                                 store these class names, so never move or rename them
-  model/                        Place, Region, Feed, DaySlots (48 half-hour slots), Interval, Power, PowerSnapshot,
-                                ScheduleChange, FollowedSchedule (places sharing a schedule), Release, GroupComparator
-  schedule/                     FeedParser (source JSON), ScheduleCalculator (intervals, KYIV zone, millisBetween),
-                                ScheduleFormatter (times, day labels), ScheduleChangeDetector (new/changed days)
-  storage/                      PreferenceStorage (SharedPreferences "svitlograf": places, widget bindings, settings,
-                                notification state), FeedStorage (feed.json + in-memory parse cache)
-  sync/                         FeedFetcher (download, ETag), FeedSynchronizer (fetch → announce → widgets + alarms),
-                                ChangeAnnouncer (schedule/emergency notifications), SyncScheduler (WorkManager, 15 min)
+  sync/                         FeedSynchronizer (fetch → announce → widgets + alarms), ChangeAnnouncer (schedule/emergency
+                                notifications), SyncScheduler (WorkManager, 15 min)
   alarm/                        AlarmScheduler: exact alarms for widget ticks and pre-outage reminders
   notification/                 Notifier (channels; new/changed schedule, reminder, emergency, update available)
-  localization/                 AppLanguage (SYSTEM/UKRAINIAN/ENGLISH), LanguageManager (selected/select),
-                                Context.localized() / withLanguage(language) / locale() / language()
+  localization/                 AppLanguage (:shared: SYSTEM/UKRAINIAN/ENGLISH + tag), LanguageManager (selected/select/applyDefault),
+                                Context.localized() / withLanguage(language) / locale() / language(), Place.displayName(ctx)
   update/                       UpdateManager (latest.json, download, size + SHA-256 check),
                                 UpdateInstaller (interface each flavor's ApkInstaller implements)
   widget/                       SvitlografWidget (GlanceAppWidget), WidgetUpdater, WidgetData (incl. language),
@@ -57,21 +65,14 @@ app/src/main/java/app/svitlograf/   Packages by type; names are nouns (models) a
                                 WidgetHeader, CountdownPill, PowerTimeline, UpcomingList, UpcomingListRow
     layout/                     WidgetLayoutPlanner, WidgetSize, WidgetContent, WidgetLayout
     timeline/                   TimelinePainter (ALPHA_8 bars), TimelineContent, TimelineStyle, TimelineLayers
-  ui/                           PlaceLabel.kt (Place.label()), UiClock (pinnable schedule clock for tests)
-    theme/                      SvitlografTheme, Shape.kt (segmented-card shapes: SegSingle/SegTop/SegMid/SegBottom,
-                                segShape(index, count))
-    component/                  Reusable composables, one per file with previews (PlaceEditor, PlaceSection,
-                                RegionField, GroupChips, UpdateCard, WidgetPreview, …), PlaceEditorState/
-                                PlaceEditorActions, PlaceSectionState/PlaceSectionActions
+  ui/                           Android side of the UI; the screens, components, theme and fakes live in :sharedUi
+    component/                  WidgetPreview (the Glance widget as RemoteViews in an AndroidView, with previews)
     navigation/                 MainDestination (Navigation 3 key)
-    system/                     AppPermission.kt (enum of missing permissions), NotificationPermission.kt
-                                (NotificationPermissionRequest), SystemActions (settings intents, pin widget)
-    main/                       MainScreen, MainViewModel, MainUiState, MainEffect, MainEffectHandler, MainActions,
-                                MainActionRouter
-    widgetconfig/               WidgetConfigScreen, WidgetConfigViewModel, WidgetConfigUiState
-    preview/                    Fake data for @Previews only: PreviewFakes (shared domain data), MainScreenFakes,
-                                PlaceEditorFakes, PlaceSectionFakes, WidgetConfigFakes, WidgetDataFakes; for Glance
-                                previews WidgetStateFakes, WidgetColorsFakes (light/dark), WidgetPreviewFrame
+    system/                     SystemActions (settings intents, pin widget)
+    main/                       AndroidMainHost (MainHost: ViewModel factory, system screens), AndroidMainPlatform
+                                (MainPlatform: services, WorkManager, alarms, updates), MainEffectHandler (toasts, APK installer)
+    preview/                    Fakes for the Glance and WidgetPreview previews: WidgetDataFakes, WidgetStateFakes,
+                                WidgetColorsFakes (light/dark), WidgetPreviewFrame, PlatformViewsContext
 app/src/github/                 update/ApkInstaller.kt (FileProvider + system installer), extra permissions
 app/src/play/                   update/ApkInstaller.kt no-op (no self-updates)
 app/src/main/res/layout/        widget_countdown.xml (the widget's Chronometer), widget_preview.xml (picker preview on 12–14);
@@ -79,7 +80,7 @@ app/src/main/res/layout/        widget_countdown.xml (the widget's Chronometer),
 app/src/main/res/drawable/      ic_* icons, shape_* widget backgrounds filled with @color roles; drawable-nodpi/widget_preview.png
                                 is the picker preview on 8–11 (WidgetData.demo rendered at sdk 30, 250×160 dp xxhdpi, light, uk)
 app/src/main/res/xml/           widget_info.xml (min resize 180×80 dp), locales_config.xml
-app/src/test/                   Robolectric tests + resources/sample.json (real feed snapshot)
+app/src/test/                   Robolectric tests + resources/sample.json (real feed snapshot); SharedStringsTest keeps the strings both resource sets use identical
 release/<version>.json          Update notes {"uk": "...", "en": "..."} for each version
 scripts/publish-update.sh       Publishes a signed GitHub-flavor APK to the update server
 web/privacy.html                Privacy policy, deployed next to latest.json by the publish script
@@ -93,11 +94,11 @@ keystore.properties.example     Template for local signing config
 
 ## 3. How it works
 
-**Data source.** `SOURCE_URL` in `sync/FeedFetcher.kt`:
+**Data source.** `FeedFetcher.SOURCE_URL` (`:shared`, `sync/FeedFetcher.kt`):
 `https://raw.githubusercontent.com/chaichuk/UA-power-outages-monitor/main/artifacts/last-message.json`
 (an open project that scrapes DTEK, YASNO and oblenergo sites every ~5 min). Format: `regions[]` with `cpu` (region id, e.g. `odeska-oblast`), `name_ua`, `name_en`, `emergency` (bool), `schedule[group][YYYY-MM-DD]["HH:MM"]` where `1` = power on, anything else = off, 48 half-hour slots. Parsed by `FeedParser`. ~7 KB per check.
 
-**Sync.** `SyncWorker` runs every 15 min (network required) via WorkManager unique work `"sync"`; `SyncScheduler.now()` for a manual/expedited refresh. The worker calls `FeedSynchronizer.sync()`: `FeedFetcher` downloads the feed, then `ChangeAnnouncer` (with `ScheduleChangeDetector`) compares old vs new schedule per followed schedule (`FollowedSchedule`: addresses sharing a region + group) and fires "new schedule for tomorrow" / "today's schedule changed" notifications. If the source falls behind, the widget marks the update time with ⚠.
+**Sync.** `SyncWorker` runs every 15 min (network required) via WorkManager unique work `"sync"`; `SyncScheduler.now()` for a manual/expedited refresh. The worker calls `FeedSynchronizer.sync()`: `HttpFeedFetcher` (the Android `FeedFetcher`; Apple targets have `UrlSessionFeedFetcher` on NSURLSession, no Ktor) downloads the feed, then `ChangeAnnouncer` (with `ScheduleChangeDetector`) compares old vs new schedule per followed schedule (`FollowedSchedule`: addresses sharing a region + group) and fires "new schedule for tomorrow" / "today's schedule changed" notifications. If the source falls behind, the widget marks the update time with ⚠.
 
 **Time.** All schedule math is in Kyiv wall-clock time (`ScheduleCalculator.KYIV`); `ScheduleCalculator.millisBetween` handles the DST switch night. Groups sort naturally via `GroupComparator` (1.1, 1.2 … 10.1). `PowerSnapshot.build(region, group, now)` gives the current power state, next switch and today/tomorrow `DaySlots`.
 
@@ -116,14 +117,16 @@ keystore.properties.example     Template for local signing config
 - Picker preview, by API level. 35+: Glance generated previews. `SvitlografWidget.providePreview` renders `WidgetScreen(WidgetData.demo(language), clicks = null)` at `previewSizeMode` 250×160 and 340×205; `WidgetData.demo` is a fixed schedule (power on at 10:00, off at 14:00) with `demo = true`, which drops the fetch time and the chronometer (the pill says "Off at 14:00"). `WidgetPreviewPublisher.refresh(ctx, pending?)` publishes them with `setWidgetPreviews` when the launcher has none (`generatedPreviewCategories == 0`) or prefs key `preview_key` differs from `key()` (`versionCode:language` of the texts); triggers: `MainActivity.onCreate`, its language change in `onConfigurationChanged`, and `Widget` receiving `MY_PACKAGE_REPLACED` / `LOCALE_CHANGED`. 31–34: `layout/widget_preview.xml` (static header + pill, `@color/w_*`, system language). 26–30: `previewImage` PNG.
 - The timeline is drawn by `TimelinePainter(TimelineContent, TimelineStyle).paint()` as ALPHA_8 mask bitmaps (`TimelineLayers`), shown by `PowerTimeline` as `Image`s tinted with the theme colours, so light/dark and Material You work without redrawing. `TimelinePainter.heightDp()` is what the planner reserves for it.
 
-**Language.** `AppLanguage` lists the choices (`SYSTEM`, `UKRAINIAN`, `ENGLISH`) with their stored tag; `AppLanguage.ofTexts(locale)` maps any locale to the language the texts are shown in (Ukrainian, otherwise English). `LanguageManager.selected(ctx)` reads the pick and `LanguageManager.select(ctx, language)` stores it and applies it through `AppCompatDelegate.setApplicationLocales`. On Android 13+ the per-app language lives in `LocaleManager`; below 13 in prefs key `language`. Activities get it from AppCompat, but receivers/workers/widget do **not**, so background code must localize its context explicitly (this was the 1.2.0 bug: the widget switched to the system language after a resize): notifications and `ScheduleFormatter` use `context.localized()`; the widget carries the language in `WidgetData.language` and `WidgetState.create` applies it with `Context.withLanguage(language)`, which asks no system service, so previews can render it. `Context.language()` gives the texts' language tag. In Compose, read the language from `LocalLocale.current` (e.g. `AppLanguage.ofTexts(LocalLocale.current.platformLocale)`) and strings with `stringResource`, so the UI follows the in-app switch without recreating the activity.
+**Language.** `AppLanguage` lists the choices (`SYSTEM`, `UKRAINIAN`, `ENGLISH`) with their stored tag; `AppLanguage.ofTexts(language)` maps a language code to the language the texts are shown in (Ukrainian, otherwise English). `LanguageManager.selected(ctx)` reads the pick and `LanguageManager.select(ctx, language)` stores it and applies it through `AppCompatDelegate.setApplicationLocales`. On Android 13+ the per-app language lives in `LocaleManager`; below 13 in prefs key `language`. Activities get it from AppCompat, but receivers/workers/widget do **not**, so background code must localize its context explicitly (this was the 1.2.0 bug: the widget switched to the system language after a resize): notifications use `context.localized()` (`Notifier.dayLabel`/`describe` are the Context-bound formatting); the widget carries the language in `WidgetData.language` and `WidgetState.create` applies it with `Context.withLanguage(language)`, which asks no system service, so previews can render it. `Context.language()` gives the texts' language tag. In Compose, read the language from `LocalLocale.current` (e.g. `AppLanguage.ofTexts(LocalLocale.current.language)`) and strings with Compose resources' `stringResource(Res.string.…)`, so the UI follows the in-app switch without recreating the activity. Compose resources look strings up in `Locale.getDefault()`, which `LanguageManager.applyDefault(configuration)` keeps at the activity's language (called by `MainActivity` and `WidgetConfigActivity` in `onCreate` and, for `MainActivity`, on every configuration change before the views are told). The widget and notifications keep Android resources and `localized()`/`withLanguage()`; `app_name`, `group_lower` and `place_default` exist in both resource sets (`SharedStringsTest` keeps them identical).
 
-**App UI.** Compose only. `MainActivity` hosts a Navigation 3 `NavDisplay` with one entry, `MainDestination` → `MainScreen()`; `WidgetConfigActivity` sets `WidgetConfigScreen(widgetId, onDone)` directly. Each screen is split in two: the public composable gathers the dependencies (activity, ViewModel, effects) and a private `*Content` renders pure data:
-- `MainScreen()` gets `MainViewModel`, collects `MainUiState`, hands `MainEffect`s to `MainEffectHandler(activity)` (toasts, install permission, `ApkInstaller.install`), runs `NotificationPermissionRequest`, and calls `MainScreenContent(state, actions)` with a `MainActionRouter(viewModel, activity)`, which sends each action to the ViewModel or to a `ui/system` intent (`pinWidget`, settings screens, privacy).
-- `WidgetConfigScreen(widgetId, onDone)` gets `WidgetConfigViewModel` and calls `WidgetConfigScreenContent(state, onChoose, onNew)`.
+**Shared vs platform code.** `commonMain` of `:shared` and `:sharedUi` has no Android or Java APIs (`android.*`, `androidx.core/appcompat/work/glance/activity`, `java.*`, `org.json`, `R`, `BuildConfig`). What a platform must supply goes through a small interface (`MainPlatform` for the ViewModel, `MainHost` for the screen, the `LocalWidgetPreview` slot for the Glance widget preview) or `expect`/`actual` in `<Type>.android.kt` / `<Type>.apple.kt` / `<Type>.ios.kt` next to the common type. Android code builds the common classes through factories named like the type: `PreferenceStorage(ctx)` (SharedPreferences `svitlograf`; the pre-1.3 `reminder_codes` string set migrates once to the string `reminder_code_list`) and `FeedStorage(ctx)` (`files/feed.json`, one process-wide parse cache). Time is kotlinx-datetime (Kyiv `TimeZone`); `:app` keeps java.time only where it does wall-clock arithmetic for alarms and converts at the boundary. JSON is read with the kotlinx-serialization-json tree API (no `@Serializable` models), leniently, as org.json was.
+
+**App UI.** Compose only, in `:sharedUi` (Compose Multiplatform). `MainActivity` hosts a Navigation 3 `NavDisplay` with one entry, `MainDestination` → `MainScreen(AndroidMainHost(activity))`, and provides `LocalWidgetPreview` (the Glance `WidgetPreview`); `WidgetConfigActivity` sets `WidgetConfigScreen(createViewModel, onDone)` directly. Each screen is split in two: the public composable gathers the dependencies (activity, ViewModel, effects) and a private `*Content` renders pure data:
+- `MainScreen(host)` gets `MainViewModel` from `host.createViewModel()`, collects `MainUiState`, hands `MainEffect`s to `host.handle` (`AndroidMainHost` → `MainEffectHandler`: toasts, install permission, `ApkInstaller.install`), runs `NotificationPermissionRequest`, and calls `MainScreenContent(state, actions)` with a `MainActionRouter(viewModel, host)`, which sends each action to the ViewModel or to the host (`pinWidget`, `allow(permission)`, `openPrivacy`, implemented with the `ui/system` intents). `MainViewModel(prefs, feedStorage, platform: MainPlatform)` is a plain multiplatform ViewModel; `AndroidMainPlatform` backs it with system services, WorkManager, alarms and `UpdateManager`.
+- `WidgetConfigScreen(createViewModel, onDone)` gets `WidgetConfigViewModel` and calls `WidgetConfigScreenContent(state, onChoose, onNew)`.
 - Actions are interfaces with no-op defaults, so previews override nothing: `MainActions` extends `PlaceEditorActions` extends `PlaceSectionActions`.
-- `MainUiState.widget` is the selected address's `WidgetData`; `MainUiState.placeEditor` (`PlaceEditorState`: `places`, `canAdd`, `showDelete`, `widget`, `section` = `MainUiState.placeSection`) feeds `PlaceEditor(state, actions)`.
-- `WidgetPreview(data, modifier)` renders the widget itself: `GlanceRemoteViews().compose(ctx, DpSize(width, 260.dp)) { WidgetScreen(data, clicks) }`, applied in an `AndroidView` and rebuilt when the data, width or app language changes; taps work as on the home screen. Under `LocalInspectionMode` nothing is composed and a same-size placeholder is shown, so Android Studio previews render.
+- `MainUiState.widget` is the selected address's `WidgetPreviewState` (a plain class: a new instance per refresh rebuilds the preview; `WidgetData.of(preview)` turns it into the Glance data); `MainUiState.placeEditor` (`PlaceEditorState`: `places`, `canAdd`, `showDelete`, `widget`, `section` = `MainUiState.placeSection`) feeds `PlaceEditor(state, actions)`.
+- `PlaceEditor` shows the widget through `LocalWidgetPreview` (previews and platforms without widgets get a same-size placeholder). In `:app`, `WidgetPreview(data, modifier)` renders the widget itself: `GlanceRemoteViews().compose(ctx, DpSize(width, 260.dp)) { WidgetScreen(data, clicks) }`, applied in an `AndroidView` and rebuilt when the data, width or app language changes; taps work as on the home screen. Under `LocalInspectionMode` nothing is composed and a same-size placeholder is shown, so Android Studio previews render.
 
 **Flavors.**
 
@@ -139,17 +142,19 @@ keystore.properties.example     Template for local signing config
 
 ## 4. Build and test
 
-Requirements: JDK 25 for the Gradle daemon (`gradle/gradle-daemon-jvm.properties`, generated by `updateDaemonJvm`; Gradle auto-provisions it via foojay, CI uses JDK 25), Android SDK with compileSdk **37.1** (Compose 1.13 needs it), Gradle wrapper **9.6.0**, AGP **9.5.3** with built-in Kotlin; the Kotlin Compose and serialization compiler plugins in the catalog (`kotlin = 2.5.0`) must match the Kotlin version Gradle resolves for AGP (AGP 9.5.3 declares KGP 2.2.10 and is upgraded to 2.5.0 by the catalog plugins; check with `./gradlew :app:buildEnvironment`). Java source/target level stays 17. minSdk 26, targetSdk 37. Dependencies: WorkManager 2.12.0, AppCompat 1.8.0 (per-app language below Android 13), core-splashscreen 1.2.0, Compose BOM 2026.12.00 (Material 3 Expressive), Navigation 3, Glance 1.2.0 (appwidget, preview; appwidget-preview in debug only), kotlinx-serialization 1.13.0; Material Components is not used; tests: Robolectric 4.18.1, JUnit 4.
+Requirements: JDK 25 for the Gradle daemon (`gradle/gradle-daemon-jvm.properties`, generated by `updateDaemonJvm`; Gradle auto-provisions it via foojay, CI uses JDK 25), Android SDK with compileSdk **37.1** (Compose 1.13 needs it), Gradle wrapper **9.6.0**, AGP **9.5.3** with built-in Kotlin; the Kotlin Compose and serialization compiler plugins in the catalog (`kotlin = 2.5.0`) must match the Kotlin version Gradle resolves for AGP (AGP 9.5.3 declares KGP 2.2.10 and is upgraded to 2.5.0 by the catalog plugins; check with `./gradlew :app:buildEnvironment`). Java source/target level stays 17. minSdk 26, targetSdk 37. Dependencies: WorkManager 2.12.0, AppCompat 1.8.0 (per-app language below Android 13), core-splashscreen 1.2.0, Compose BOM 2026.12.00 (Material 3 Expressive, `:app` and the Glance widget), Compose Multiplatform 1.13.0 (`:sharedUi`: runtime, foundation, ui, material3, resources, JetBrains lifecycle 2.11.0), Navigation 3, Glance 1.2.0 (appwidget, preview; appwidget-preview in debug only), kotlinx-serialization 1.13.0 (json tree API), kotlinx-datetime 0.8.0, kotlinx-coroutines 1.11.0, multiplatform-settings 1.3.0; no Ktor, no kotlinx-io (the Apple fetcher uses NSURLSession); Material Components is not used; tests: Robolectric 4.18.1, JUnit 4, kotlin-test.
 
 Static analysis is detekt 1.23.8 with `buildUponDefaultConfig` and the project overrides in `config/detekt/detekt.yml` (Compose naming, 100-char lines, guard-clause returns). CI runs `./gradlew detekt` before the tests; run it locally before proposing changes. Fix findings by refactoring, never by loosening the config or adding `@Suppress` (see §5).
 
 All dependency and plugin versions live in `gradle/libs.versions.toml`; build files use `libs.*` and `alias(libs.plugins.*)`. Bump versions there.
 
 ```sh
-./gradlew testGithubDebugUnitTest testPlayDebugUnitTest   # all tests, both flavors (97 tests per flavor)
+./gradlew testGithubDebugUnitTest testPlayDebugUnitTest   # all :app tests, both flavors (107 tests per flavor)
+./gradlew :shared:testAndroidHostTest :sharedUi:testAndroidHostTest   # pure tests of the KMP modules (34 + 3)
 ./gradlew lintGithubRelease                                 # must stay at 0 errors
+./gradlew :shared:lint :sharedUi:lint                      # lint of the KMP modules' main sources, must stay at 0 errors
 ./gradlew detekt                                            # static analysis, must pass (config/detekt/detekt.yml)
-./gradlew assembleGithubRelease                             # signed APK for GitHub/updates
+./gradlew assembleGithubRelease                             # signed APK for GitHub/updates (~2.8 MB)
 ./gradlew bundlePlayRelease                                 # AAB for Google Play
 ```
 
@@ -158,6 +163,8 @@ All dependency and plugin versions live in `gradle/libs.versions.toml`; build fi
 - `GalleryTest` (uk + en, light + dark, plus an sdk 30 pass) and `RenderTest` write PNG renders of the widget at many sizes to `app/build/renders/` (`RenderTest` also renders the app screens, with the schedule clock pinned, to `app/build/renders/<flavor>/`). Look at them after any UI change. Both use the test helper `widget/WidgetRender.inflate(ctx, data, widthDp, heightDp)`: the Glance widget composed with `GlanceRemoteViews` and applied into a view.
 - `WidgetLayoutPlannerTest` sweeps widths 180/250/340/420 dp × heights 80–520 dp at font scale 1.0 and 1.3 and asserts the composed widget's content height (measured with an unspecified height) fits. Any widget layout change must keep it green.
 - Quick compile check of both flavors: `./gradlew :app:compileGithubDebugUnitTestKotlin :app:compilePlayDebugUnitTestKotlin`.
+- Lint: `lintGithubRelease` analyses `:app` only. The KMP modules apply the standalone `com.android.lint` plugin (catalog `android-lint`, same version as AGP), which gives them `lint` tasks for their main Android sources; run `:shared:lint :sharedUi:lint` too. (The Android-KMP library plugin alone has only `lintAnalyzeAndroidHostTest`, which sees host tests only.) CI does not run lint. Fix findings, no baselines.
+- Apple targets compile on macOS only (Kotlin/Native needs Xcode tools; CI on Linux skips them through `kotlin.native.ignoreDisabledTargets=true`): `./gradlew :shared:compileKotlinIosSimulatorArm64 :shared:compileKotlinWatchosSimulatorArm64 :sharedUi:compileKotlinIosSimulatorArm64` (also the `…IosArm64` / `…WatchosArm64` variants). There is no Xcode project yet.
 
 ---
 
@@ -167,7 +174,7 @@ The owner reviews strictly. `ui/main/MainScreen.kt` is hand-formatted by the own
 
 **Structure**
 1. A Compose screen file holds at most 2 `@Composable` functions plus its `@Preview`s. Every other composable goes to `ui/component/`, one per file, the file named after it.
-2. Every component in `ui/component/` has private `@Preview`s in its own file with realistic fake data, wrapped in `SvitlografTheme`: the Light + Dark pair `@Preview(name = "Light")` / `@Preview(name = "Dark", uiMode = Configuration.UI_MODE_NIGHT_YES)`, named `<Composable><State>Preview` (e.g. `PlaceSectionNoFeedPreview`).
+2. Every component in `ui/component/` has private `@Preview`s in its own file with realistic fake data, wrapped in `SvitlografTheme`: the Light + Dark pair `@Preview(name = "Light")` / `@Preview(name = "Dark", uiMode = UI_MODE_NIGHT_YES)` (in common code `androidx.compose.ui.tooling.preview.AndroidUiModes.UI_MODE_NIGHT_YES`, never `android.content.res.Configuration`), named `<Composable><State>Preview` (e.g. `PlaceSectionNoFeedPreview`).
 3. No trivial components: a 1–3 line composable (one styled `Text`) is inlined at its call sites. Extract a component only when it has real structure or behavior.
 4. Dumb UI: composables hold no data (no hardcoded option lists, language tags, reminder choices). Data comes from the model/domain layer through the UI state; components render what they get and report events.
 5. No fakes or helpers in composable files: they hold only composables and `@Preview`s. Preview fake data lives in `ui/preview/`; mapping/helper functions belong in the ViewModel, the UI state or their own type.
@@ -177,7 +184,9 @@ The owner reviews strictly. `ui/main/MainScreen.kt` is hand-formatted by the own
 9. Meaningful names: no `p`, `r`, `v`, `sp`, `vm`, `w`, `h`, `val (s, iv)` etc. (`ctx` for a Context and `x`/`y` for coordinates are fine).
 10. Inside functions, group statements by meaning and separate the groups with one blank line. Comments only where they explain *why*; keep useful KDoc.
 11. Every `@Preview` must render in Android Studio (layoutlib): no system services, storage (`PreferenceStorage`, `FeedStorage`, `LanguageManager`) or ViewModel on a preview's path. Code that needs them is guarded (e.g. `LocalInspectionMode` in `WidgetPreview`) or kept out of the previewed composable.
-12. A composable that needs dependencies (activity, ViewModel, system services) is split in two: a public function that gathers them and a private `XContent(...)` that takes only pure data plus event lambdas/actions. Previews call `XContent` (e.g. `MainScreen()` → `MainScreenContent(state, actions)`, `WidgetConfigScreen(widgetId, onDone)` → `WidgetConfigScreenContent(state, onChoose, onNew)`).
+12. A composable that needs dependencies (activity, ViewModel, system services) is split in two: a public function that gathers them and a private `XContent(...)` that takes only pure data plus event lambdas/actions. Previews call `XContent` (e.g. `MainScreen(host)` → `MainScreenContent(state, actions)`, `WidgetConfigScreen(createViewModel, onDone)` → `WidgetConfigScreenContent(state, onChoose, onNew)`).
+
+**Compose resources.** Strings are read with `stringResource(Res.string.x)` and icons with `painterResource(Res.drawable.x)` (`Res` from `app.svitlograf.sharedui.resources`). Every Compose string exists in `composeResources/values` and `values-uk` (`ComposeStringsTest` checks keys and placeholders); write apostrophes plainly (no `\'`) and `%` as `%`: Compose resources only replace `%N$s` / `%N$d` and don't unescape `%%`.
 
 **Formatting**
 - Line width 100 (Android Studio's Kotlin default).
@@ -269,6 +278,9 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 - Robolectric tests that trigger a Glance update need `WorkManagerTestInitHelper.initializeTestWorkManager` first.
 - Widget, notifications, receivers and workers must never use the raw context for texts, or the language falls back to the system one: notifications use `context.localized()`, the widget renders in `WidgetData.language` via `Context.withLanguage`.
 - Text in the widget must not wrap unexpectedly at large font scales: keep `maxLines` on single-line texts, measure multi-line text with `StaticLayout`, update `WidgetLayoutPlanner` and its test together.
+- Never put the same class or file facade in two modules: moved files keep their packages (`app.svitlograf.*`), so a leftover copy in `:app` clashes with the one in `:shared`/`:sharedUi`. Move with `git mv`.
+- Kotlin/Native Apple targets only build on macOS; `kotlin.native.ignoreDisabledTargets=true` keeps Linux CI (JDK 25) green. Keep Ktor and kotlinx-io out of the project: Apple networking is `UrlSessionFeedFetcher`.
+- `:sharedUi` previews show a same-size placeholder instead of the Glance widget (`LocalWidgetPreview` default); only `:app`'s own previews render the widget.
 - Keep the `play` flavor free of `REQUEST_INSTALL_PACKAGES`, `USE_EXACT_ALARM` and the direct battery request; Play policy rejects them for this kind of app.
 - Schedule edge cases already covered by `RegressionTest`: no schedule published for today, switching back to a group (no false "new schedule"), DST night countdown, emergency mode.
 - The data source is a third-party repo. If its JSON format changes, `FeedParser` and `sample.json` need updating; the app must never crash on bad input (it keeps the last good cache).

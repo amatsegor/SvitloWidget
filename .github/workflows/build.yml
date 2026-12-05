@@ -18,7 +18,7 @@ jobs:
       - name: Static analysis
         run: ./gradlew detekt
       - name: Unit tests and renders
-        run: ./gradlew testGithubDebugUnitTest testPlayDebugUnitTest
+        run: ./gradlew testGithubDebugUnitTest testPlayDebugUnitTest :shared:testAndroidHostTest :sharedUi:testAndroidHostTest
       - name: Build
         run: ./gradlew assembleGithubDebug bundlePlayRelease
       - uses: actions/upload-artifact@v4

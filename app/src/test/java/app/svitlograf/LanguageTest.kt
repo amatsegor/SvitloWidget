@@ -11,7 +11,7 @@ import app.svitlograf.schedule.FeedParser
 import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.widget.WidgetData
 import app.svitlograf.widget.WidgetState
-import java.time.LocalDateTime
+import kotlinx.datetime.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,7 +50,7 @@ class LanguageTest {
         .region("odeska-oblast")!!
 
     private fun status(): String {
-        val now = LocalDateTime.of(2026, 11, 4, 15, 0)
+        val now = LocalDateTime(2026, 11, 4, 15, 0)
         val place = Place(id = 1, name = "", region = region.id, group = "2.1")
         val data = WidgetData.from(
             PreferenceStorage(ctx),

@@ -51,4 +51,19 @@ class LanguageSwitchTest {
         assertTrue(after.any { it == "Language" })
         assertFalse(after.any { it == "Мова" })
     }
+
+    @Config(sdk = [30], qualifiers = "en-w411dp-h891dp")
+    @Test fun coldStartShowsAppLanguage() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(
+            ApplicationProvider.getApplicationContext(),
+        )
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("uk"))
+
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val shown = texts(activity)
+        assertTrue(shown.any { it == "Мова" })
+        assertFalse(shown.any { it == "Language" })
+    }
 }

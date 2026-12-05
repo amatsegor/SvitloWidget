@@ -11,14 +11,23 @@ import android.content.pm.PackageManager
 import android.os.Build
 import app.svitlograf.MainActivity
 import app.svitlograf.R
+import app.svitlograf.localization.displayName
 import app.svitlograf.localization.language
+import app.svitlograf.localization.locale
 import app.svitlograf.localization.localized
+import app.svitlograf.model.DaySlots
 import app.svitlograf.model.FollowedSchedule
 import app.svitlograf.model.Interval
 import app.svitlograf.model.Region
 import app.svitlograf.model.ScheduleChange
+import app.svitlograf.schedule.ScheduleCalculator
 import app.svitlograf.schedule.ScheduleFormatter
 import app.svitlograf.update.UpdateManager
+import java.time.format.DateTimeFormatter
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
+import kotlinx.datetime.toJavaLocalDate
 
 /** Posts the app's notifications; every text is built in the app's language. */
 object Notifier {
@@ -79,8 +88,8 @@ object Notifier {
 
             ctx.getString(
                 format,
-                ScheduleFormatter.dayLabel(ctx, change.date),
-                ScheduleFormatter.describe(ctx, days[change.date]),
+                dayLabel(ctx, change.date),
+                describe(ctx, days[change.date]),
             )
         }
 
@@ -125,7 +134,7 @@ object Notifier {
         manyPlaces: Boolean,
     ) {
         val ctx = context.localized()
-        val day = outage.start.toLocalDate()
+        val day = outage.start.date
         val title = if (minutesLeft <= 1) {
             ctx.getString(R.string.remind_now)
         } else {
@@ -204,4 +213,22 @@ object Notifier {
 
         ctx.getSystemService(NotificationManager::class.java).notify(message.id, notification)
     }
+
+    private fun dayLabel(
+        ctx: Context,
+        date: LocalDate,
+        today: LocalDate = ScheduleCalculator.now().date,
+    ): String {
+        val format = DateTimeFormatter.ofPattern("d MMMM", ctx.locale())
+        val formatted = format.format(date.toJavaLocalDate())
+
+        return when (date) {
+            today -> ctx.getString(R.string.day_today)
+            today.plus(1, DateTimeUnit.DAY) -> ctx.getString(R.string.day_tomorrow, formatted)
+            else -> formatted
+        }
+    }
+
+    private fun describe(ctx: Context, day: DaySlots?): String =
+        day?.let { ScheduleFormatter.formatDay(it) } ?: ctx.getString(R.string.no_outages)
 }

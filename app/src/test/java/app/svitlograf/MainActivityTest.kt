@@ -30,7 +30,7 @@ class MainActivityTest {
 
         val requested = shadowOf(activity).lastRequestedPermission.requestedPermissions
         assertTrue(requested.contains(Manifest.permission.POST_NOTIFICATIONS))
-        assertTrue(texts(activity).contains(activity.getString(R.string.section_location)))
+        assertTrue(texts(activity).contains("Розташування"))
     }
 
     @Test fun recreationKeepsLaterSelectionOverLaunchIntent() {

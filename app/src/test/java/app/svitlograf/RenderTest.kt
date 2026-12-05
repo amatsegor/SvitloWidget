@@ -21,7 +21,9 @@ import app.svitlograf.ui.UiClock
 import app.svitlograf.widget.WidgetData
 import app.svitlograf.widget.WidgetRender
 import java.io.File
-import java.time.LocalDateTime
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.plus
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -61,7 +63,7 @@ class RenderTest {
     @Test
     @Config(qualifiers = "uk-w411dp-h891dp-night-xxhdpi")
     fun heightsDarkUk() {
-        val now = LocalDateTime.of(2026, 11, 4, 17, 58)
+        val now = LocalDateTime(2026, 11, 4, 17, 58)
         val tomorrowToo = withTomorrow(odesa)
 
         for (heightDp in listOf(190, 206, 220, 240)) {
@@ -232,35 +234,35 @@ class RenderTest {
     private fun widgetStates(prefix: String, dark: Boolean) {
         widget(
             "${prefix}_1_on_4x3",
-            LocalDateTime.of(2026, 11, 4, 13, 22),
+            LocalDateTime(2026, 11, 4, 13, 22),
             widthDp = 360,
             heightDp = 260,
             dark = dark,
         )
         widget(
             "${prefix}_2_off_4x3",
-            LocalDateTime.of(2026, 11, 4, 15, 12),
+            LocalDateTime(2026, 11, 4, 15, 12),
             widthDp = 360,
             heightDp = 260,
             dark = dark,
         )
         widget(
             "${prefix}_3_medium",
-            LocalDateTime.of(2026, 11, 4, 11, 5),
+            LocalDateTime(2026, 11, 4, 11, 5),
             widthDp = 360,
             heightDp = 215,
             dark = dark,
         )
         widget(
             "${prefix}_4_compact",
-            LocalDateTime.of(2026, 11, 4, 11, 5),
+            LocalDateTime(2026, 11, 4, 11, 5),
             widthDp = 330,
             heightDp = 170,
             dark = dark,
         )
         widget(
             "${prefix}_5_tomorrow",
-            LocalDateTime.of(2026, 11, 4, 20, 40),
+            LocalDateTime(2026, 11, 4, 20, 40),
             widthDp = 360,
             heightDp = 260,
             region = withTomorrow(odesa),
@@ -269,7 +271,7 @@ class RenderTest {
         )
         widget(
             "${prefix}_6_setup",
-            LocalDateTime.of(2026, 11, 4, 12, 0),
+            LocalDateTime(2026, 11, 4, 12, 0),
             widthDp = 360,
             heightDp = 215,
             region = null,
@@ -278,7 +280,7 @@ class RenderTest {
         )
         widget(
             "${prefix}_7_emergency",
-            LocalDateTime.of(2026, 11, 4, 12, 0),
+            LocalDateTime(2026, 11, 4, 12, 0),
             widthDp = 360,
             heightDp = 260,
             region = Region(
@@ -300,7 +302,7 @@ class RenderTest {
         prefs.updatePlace(work)
         prefs.updatePlace(prefs.places.first().copy(name = "Дім"))
 
-        val now = LocalDateTime.of(2026, 11, 4, 15, 12)
+        val now = LocalDateTime(2026, 11, 4, 15, 12)
         widget(
             "${prefix}_8_multi_home",
             now,
@@ -330,7 +332,7 @@ class RenderTest {
         nameEn = region.nameEn,
         emergency = false,
         groups = region.groups.mapValues { (_, days) ->
-            days + days.map { DaySlots(it.date.plusDays(1), it.off.reversedArray()) }
+            days + days.map { DaySlots(it.date.plus(1, DateTimeUnit.DAY), it.off.reversedArray()) }
         },
     )
 
@@ -340,7 +342,7 @@ class RenderTest {
         activityClass: Class<out Activity> = MainActivity::class.java,
     ) {
         WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
-        UiClock.fixed = LocalDateTime.of(2026, 11, 4, 13, 22)
+        UiClock.fixed = LocalDateTime(2026, 11, 4, 13, 22)
         // No update check: its network answer would race the capture and drop the update card.
         PreferenceStorage(ctx).updateCheckedAt = System.currentTimeMillis()
 

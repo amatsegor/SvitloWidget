@@ -10,6 +10,8 @@ import android.os.LocaleList
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.core.animation.doOnEnd
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -20,13 +22,18 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import app.svitlograf.alarm.AlarmScheduler
+import app.svitlograf.localization.LanguageManager
 import app.svitlograf.notification.Notifier
 import app.svitlograf.storage.FeedStorage
 import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.sync.SyncScheduler
+import app.svitlograf.ui.component.LocalWidgetPreview
+import app.svitlograf.ui.component.WidgetPreview
+import app.svitlograf.ui.main.AndroidMainHost
 import app.svitlograf.ui.main.MainScreen
 import app.svitlograf.ui.navigation.MainDestination
 import app.svitlograf.ui.theme.SvitlografTheme
+import app.svitlograf.widget.WidgetData
 import app.svitlograf.widget.WidgetPreviewPublisher
 import app.svitlograf.widget.WidgetUpdater
 
@@ -45,11 +52,12 @@ class MainActivity : AppCompatActivity() {
         installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        LanguageManager.applyDefault(resources.configuration)
         locales = resources.configuration.locales
 
         Notifier.createChannels(this)
         SyncScheduler.schedulePeriodic(this)
-        if (FeedStorage.load(this) == null) SyncScheduler.now(this)
+        if (FeedStorage(this).load() == null) SyncScheduler.now(this)
         WidgetPreviewPublisher.refresh(this)
 
         // A recreation reuses the last delivered intent; its address must not override the user's
@@ -58,18 +66,29 @@ class MainActivity : AppCompatActivity() {
 
         setContent {
             SvitlografTheme {
-                val backStack = rememberNavBackStack(MainDestination)
-
-                NavDisplay(
-                    backStack = backStack,
-                    entryDecorators = listOf(
-                        rememberSaveableStateHolderNavEntryDecorator(),
-                        rememberViewModelStoreNavEntryDecorator(),
-                    ),
-                    entryProvider = entryProvider {
-                        entry<MainDestination> { MainScreen() }
+                CompositionLocalProvider(
+                    LocalWidgetPreview provides { preview, modifier ->
+                        WidgetPreview(
+                            data = remember(preview) { WidgetData.of(preview) },
+                            modifier = modifier,
+                        )
                     },
-                )
+                ) {
+                    val backStack = rememberNavBackStack(MainDestination)
+
+                    NavDisplay(
+                        backStack = backStack,
+                        entryDecorators = listOf(
+                            rememberSaveableStateHolderNavEntryDecorator(),
+                            rememberViewModelStoreNavEntryDecorator(),
+                        ),
+                        entryProvider = entryProvider {
+                            entry<MainDestination> {
+                                MainScreen(remember { AndroidMainHost(this@MainActivity) })
+                            }
+                        },
+                    )
+                }
             }
         }
     }
@@ -94,6 +113,7 @@ class MainActivity : AppCompatActivity() {
         val oldLanguageSnapshot = if (languageChanged) snapshotWindow() else null
 
         super.onConfigurationChanged(newConfig)
+        LanguageManager.applyDefault(newConfig)
         // Below 33 AppCompat calls this directly, without dispatching to the views; Compose needs
         // it.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {

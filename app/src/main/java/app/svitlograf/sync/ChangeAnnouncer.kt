@@ -4,10 +4,9 @@ import android.content.Context
 import app.svitlograf.model.Feed
 import app.svitlograf.model.FollowedSchedule
 import app.svitlograf.notification.Notifier
-import app.svitlograf.schedule.ScheduleCalculator.KYIV
+import app.svitlograf.schedule.ScheduleCalculator
 import app.svitlograf.schedule.ScheduleChangeDetector
 import app.svitlograf.storage.PreferenceStorage
-import java.time.LocalDateTime
 
 /** Notifies about new or changed schedules and emergency mode after a fresh feed arrives. */
 class ChangeAnnouncer(private val ctx: Context, private val feed: Feed) {
@@ -18,7 +17,7 @@ class ChangeAnnouncer(private val ctx: Context, private val feed: Feed) {
 
     private val prefs = PreferenceStorage(ctx)
     private val places = prefs.places
-    private val today = LocalDateTime.now(KYIV).toLocalDate()
+    private val today = ScheduleCalculator.now().date
 
     private fun announceChanges(schedule: FollowedSchedule) {
         val region = feed.region(schedule.region) ?: return

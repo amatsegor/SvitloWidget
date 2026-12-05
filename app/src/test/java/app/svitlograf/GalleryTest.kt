@@ -14,7 +14,9 @@ import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.widget.WidgetData
 import app.svitlograf.widget.WidgetRender
 import java.io.File
-import java.time.LocalDateTime
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.plus
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -68,7 +70,9 @@ class GalleryTest {
         nameEn = sampleRegion.nameEn,
         emergency = false,
         groups = sampleRegion.groups.mapValues { (_, days) ->
-            days + days.map { day -> DaySlots(day.date.plusDays(1), day.off.reversedArray()) }
+            days + days.map { day ->
+                DaySlots(day.date.plus(1, DateTimeUnit.DAY), day.off.reversedArray())
+            }
         },
     )
     private val sizes = listOf(
@@ -87,7 +91,7 @@ class GalleryTest {
         prefs.fetchedAt = System.currentTimeMillis() - 3 * 60_000
 
         val place = Place(id = 1, name = "", region = region.id, group = "2.1")
-        val now = LocalDateTime.of(2026, 11, 4, 13, 10)
+        val now = LocalDateTime(2026, 11, 4, 13, 10)
         val data = WidgetData.from(prefs, place, region, LanguageManager.selected(ctx), now)
 
         sizes.forEach { (widthDp, heightDp) ->

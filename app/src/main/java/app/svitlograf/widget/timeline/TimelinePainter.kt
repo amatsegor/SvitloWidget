@@ -9,7 +9,6 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.core.graphics.createBitmap
 import app.svitlograf.model.DaySlots
-import java.time.temporal.ChronoField
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -52,6 +51,7 @@ class TimelinePainter(private val content: TimelineContent, private val style: T
         private const val SCALE_STEP_HOURS = 6
         private val SCALE_HOURS = 0..HOURS_PER_DAY step SCALE_STEP_HOURS
         private val MINUTES_PER_DAY = TimeUnit.DAYS.toMinutes(1).toFloat()
+        private val MINUTES_PER_HOUR = TimeUnit.HOURS.toMinutes(1).toInt()
 
         /**
          * Bitmap height in dp at the default bar height; WidgetLayoutPlanner plans the layout with
@@ -157,8 +157,8 @@ class TimelinePainter(private val content: TimelineContent, private val style: T
     private val barsSpan = barsRight - barsLeft
     private val segmentGap = SEGMENT_GAP_DP * density
     private val barRadius = barHeight / 2
-    private val nowX =
-        barsLeft + barsSpan * content.now.get(ChronoField.MINUTE_OF_DAY) / MINUTES_PER_DAY
+    private val minuteOfDay = content.now.hour * MINUTES_PER_HOUR + content.now.minute
+    private val nowX = barsLeft + barsSpan * minuteOfDay / MINUTES_PER_DAY
 
     private fun paintRow(top: Float, day: DaySlots?, label: String, isToday: Boolean) {
         if (style.showBarLabels) {

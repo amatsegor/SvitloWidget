@@ -6,9 +6,14 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import app.svitlograf.localization.LanguageManager
+import app.svitlograf.storage.FeedStorage
+import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.ui.theme.SvitlografTheme
 import app.svitlograf.ui.widgetconfig.WidgetConfigResult
 import app.svitlograf.ui.widgetconfig.WidgetConfigScreen
+import app.svitlograf.ui.widgetconfig.WidgetConfigViewModel
+import app.svitlograf.widget.WidgetUpdater
 
 /**
  * Widget address picker, started with APPWIDGET_CONFIGURE (widget_info.xml); its theme has no
@@ -18,6 +23,7 @@ class WidgetConfigActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        LanguageManager.applyDefault(resources.configuration)
 
         widgetId = intent?.getIntExtra(
             AppWidgetManager.EXTRA_APPWIDGET_ID,
@@ -30,7 +36,24 @@ class WidgetConfigActivity : AppCompatActivity() {
             return
         }
 
-        setContent { SvitlografTheme { WidgetConfigScreen(widgetId, ::finishConfig) } }
+        // Not the activity: the ViewModel outlives it on rotation.
+        val app = application
+
+        setContent {
+            SvitlografTheme {
+                WidgetConfigScreen(
+                    createViewModel = {
+                        WidgetConfigViewModel(
+                            prefs = PreferenceStorage(app),
+                            feedStorage = FeedStorage(app),
+                            widgetId = widgetId,
+                            onBound = { WidgetUpdater.update(app, it) },
+                        )
+                    },
+                    onDone = ::finishConfig,
+                )
+            }
+        }
     }
 
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID

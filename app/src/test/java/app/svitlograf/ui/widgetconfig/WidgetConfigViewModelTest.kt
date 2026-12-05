@@ -9,10 +9,12 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import app.svitlograf.Widget
 import app.svitlograf.model.Place
 import app.svitlograf.model.Power
+import app.svitlograf.storage.FeedStorage
 import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.ui.UiClock
+import app.svitlograf.widget.WidgetUpdater
 import java.io.File
-import java.time.LocalDateTime
+import kotlinx.datetime.LocalDateTime
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,7 +33,7 @@ class WidgetConfigViewModelTest {
     @Before fun setup() {
         val sampleJson = javaClass.getResource("/sample.json")!!.readText()
         File(ctx.filesDir, "feed.json").writeText(sampleJson)
-        UiClock.fixed = LocalDateTime.of(2026, 11, 4, 13, 22)
+        UiClock.fixed = LocalDateTime(2026, 11, 4, 13, 22)
         WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
 
         prefs = PreferenceStorage(ctx)
@@ -126,7 +128,12 @@ class WidgetConfigViewModelTest {
     private lateinit var prefs: PreferenceStorage
     private var widgetId = 0
 
-    private fun createViewModel() = WidgetConfigViewModel(ctx as Application, widgetId)
+    private fun createViewModel() = WidgetConfigViewModel(
+        prefs = PreferenceStorage(ctx),
+        feedStorage = FeedStorage(ctx),
+        widgetId = widgetId,
+        onBound = { WidgetUpdater.update(ctx as Application, it) },
+    )
 
     private fun configureFirstPlace() {
         prefs.updatePlace(prefs.places.first().copy(region = "odeska-oblast", group = "2.1"))
