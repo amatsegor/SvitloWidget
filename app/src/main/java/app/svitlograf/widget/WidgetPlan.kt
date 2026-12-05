@@ -12,7 +12,7 @@ import app.svitlograf.widget.layout.WidgetLayout
 import app.svitlograf.widget.layout.WidgetLayoutPlanner
 import app.svitlograf.widget.layout.WidgetSize
 import app.svitlograf.widget.timeline.TimelineContent
-import java.time.LocalDateTime
+import kotlinx.datetime.LocalDateTime
 
 /**
  * One render worked out: the power state, the texts and rows to show, and the layout that fits

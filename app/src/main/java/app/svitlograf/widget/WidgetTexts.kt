@@ -2,13 +2,13 @@ package app.svitlograf.widget
 
 import android.content.Context
 import app.svitlograf.R
+import app.svitlograf.localization.displayName
 import app.svitlograf.model.DaySlots
 import app.svitlograf.model.Power
 import app.svitlograf.model.PowerSnapshot
-import app.svitlograf.schedule.ScheduleCalculator.KYIV
+import app.svitlograf.schedule.ScheduleCalculator
 import app.svitlograf.schedule.ScheduleFormatter
-import java.time.Instant
-import java.time.LocalDateTime
+import kotlinx.datetime.LocalDateTime
 
 /** The widget's words: header, next-switch lines and interval texts, in the app's language. */
 class WidgetTexts(
@@ -41,9 +41,9 @@ class WidgetTexts(
         val title = title()
         if (data.fetchedAt == 0L || data.demo) return title
 
-        val fetched = LocalDateTime.ofInstant(Instant.ofEpochMilli(data.fetchedAt), KYIV)
+        val fetched = ScheduleCalculator.fromEpochMillis(data.fetchedAt)
         val format = if (stale) R.string.updated_stale_fmt else R.string.updated_fmt
-        return ctx.getString(format, title, ScheduleFormatter.time(fetched, fetched.toLocalDate()))
+        return ctx.getString(format, title, ScheduleFormatter.time(fetched, fetched.date))
     }
 
     /** What to say when no switch time is known. */
@@ -102,19 +102,19 @@ class WidgetTexts(
     }
 
     /**
-     * The day's outages, or "no outages". Not [ScheduleFormatter.describe]: that one localizes
-     * through the system language service, and [ctx] already has the widget's language.
+     * The day's outages, or "no outages". [ctx] already has the widget's language, so no
+     * system language service is asked.
      */
     private fun describe(day: DaySlots): String =
         ScheduleFormatter.formatDay(day) ?: ctx.getString(R.string.no_outages)
 
     /** "24:00" for a switch at the end of today. */
     private fun clockTime(next: LocalDateTime) =
-        ScheduleFormatter.time(next, data.now.toLocalDate())
+        ScheduleFormatter.time(next, data.now.date)
 
     /** A switch at midnight still belongs to today ("at 24:00"); later ones say "tomorrow". */
     private fun isTomorrow(next: LocalDateTime): Boolean {
-        val otherDay = next.toLocalDate() != data.now.toLocalDate()
+        val otherDay = next.date != data.now.date
         val midnight = next.hour == 0 && next.minute == 0
 
         return otherDay && !midnight

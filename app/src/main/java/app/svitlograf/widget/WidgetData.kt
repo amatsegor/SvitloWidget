@@ -7,11 +7,15 @@ import app.svitlograf.localization.LanguageManager
 import app.svitlograf.model.DaySlots
 import app.svitlograf.model.Place
 import app.svitlograf.model.Region
-import app.svitlograf.schedule.ScheduleCalculator.KYIV
+import app.svitlograf.schedule.ScheduleCalculator
 import app.svitlograf.storage.FeedStorage
 import app.svitlograf.storage.PreferenceStorage
-import java.time.LocalDate
-import java.time.LocalDateTime
+import app.svitlograf.ui.component.WidgetPreviewState
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.atTime
+import kotlinx.datetime.plus
 
 /**
  * What one widget render shows, apart from its size: the address, its region's schedule, the
@@ -31,7 +35,7 @@ class WidgetData(
      * context's own.
      */
     val language: AppLanguage,
-    val now: LocalDateTime = LocalDateTime.now(KYIV),
+    val now: LocalDateTime = ScheduleCalculator.now(),
     /** [SystemClock.elapsedRealtime] at [now]; the countdown chronometer runs on it. */
     val elapsedNow: Long = SystemClock.elapsedRealtime(),
     /**
@@ -41,12 +45,22 @@ class WidgetData(
     val demo: Boolean = false,
 ) {
     companion object {
+        /** What the app's widget preview of [preview] shows. */
+        fun of(preview: WidgetPreviewState) = WidgetData(
+            place = preview.place,
+            region = preview.region,
+            manyPlaces = preview.manyPlaces,
+            fetchedAt = preview.fetchedAt,
+            language = preview.language,
+            now = preview.now,
+        )
+
         fun from(
             prefs: PreferenceStorage,
             place: Place?,
             region: Region?,
             language: AppLanguage,
-            now: LocalDateTime = LocalDateTime.now(KYIV),
+            now: LocalDateTime = ScheduleCalculator.now(),
         ) = WidgetData(
             place,
             region,
@@ -60,7 +74,7 @@ class WidgetData(
         fun load(ctx: Context, widgetId: Int): WidgetData {
             val prefs = PreferenceStorage(ctx)
             val place = prefs.placeForWidget(widgetId)
-            val region = FeedStorage.load(ctx)?.region(place?.region)
+            val region = FeedStorage(ctx).load()?.region(place?.region)
 
             return from(prefs, place, region, LanguageManager.selected(ctx))
         }
@@ -69,7 +83,10 @@ class WidgetData(
          * What the widget picker shows in [language]: power on at 10:00 [today], group 2.1 off
          * 14:00–18:00, then 06:00–10:00 and 18:00–22:00 tomorrow. Reads no storage.
          */
-        fun demo(language: AppLanguage, today: LocalDate = LocalDate.now(KYIV)): WidgetData {
+        fun demo(
+            language: AppLanguage,
+            today: LocalDate = ScheduleCalculator.now().date,
+        ): WidgetData {
             val now = today.atTime(DEMO_HOUR, 0)
             val region = Region(
                 id = DEMO_REGION,
@@ -79,7 +96,7 @@ class WidgetData(
                 groups = mapOf(
                     DEMO_GROUP to listOf(
                         demoDay(today, DEMO_TODAY_OUTAGES),
-                        demoDay(today.plusDays(1), DEMO_TOMORROW_OUTAGES),
+                        demoDay(today.plus(1, DateTimeUnit.DAY), DEMO_TOMORROW_OUTAGES),
                     ),
                 ),
             )
@@ -88,7 +105,7 @@ class WidgetData(
                 place = Place(id = 1, name = "", region = region.id, group = DEMO_GROUP),
                 region = region,
                 manyPlaces = false,
-                fetchedAt = now.atZone(KYIV).toInstant().toEpochMilli(),
+                fetchedAt = ScheduleCalculator.epochMillis(now),
                 language = language,
                 now = now,
                 demo = true,

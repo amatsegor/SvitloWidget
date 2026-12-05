@@ -12,7 +12,9 @@ import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.widget.WidgetData
 import app.svitlograf.widget.WidgetRender
 import app.svitlograf.widget.WidgetState
-import java.time.LocalDateTime
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.plus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -112,7 +114,7 @@ class WidgetLayoutPlannerTest {
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
     private val feed = FeedParser.parse(javaClass.getResource("/sample.json")!!.readText())
     private val odesa = feed.region("odeska-oblast")!!
-    private val morning = LocalDateTime.of(2026, 11, 4, 9, 12)
+    private val morning = LocalDateTime(2026, 11, 4, 9, 12)
 
     private fun withTomorrow(region: Region) = Region(
         region.id,
@@ -120,7 +122,7 @@ class WidgetLayoutPlannerTest {
         region.nameEn,
         region.emergency,
         region.groups.mapValues { (_, days) ->
-            days + days.map { DaySlots(it.date.plusDays(1), it.off.reversedArray()) }
+            days + days.map { DaySlots(it.date.plus(1, DateTimeUnit.DAY), it.off.reversedArray()) }
         },
     )
 

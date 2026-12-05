@@ -4,8 +4,11 @@ import android.app.LocaleManager
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
+import android.os.LocaleList
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
+import app.svitlograf.R
+import app.svitlograf.model.Place
 import app.svitlograf.storage.PreferenceStorage
 import java.util.Locale
 
@@ -47,6 +50,13 @@ object LanguageManager {
         }
         AppCompatDelegate.setApplicationLocales(locales)
     }
+
+    /**
+     * Compose resources look strings up in the JVM default locale, not the activity's
+     * configuration; keep it at the activity's language so the shared screens follow the in-app
+     * switch.
+     */
+    fun applyDefault(configuration: Configuration) = LocaleList.setDefault(configuration.locales)
 }
 
 /** This context with the app's language applied; returns itself when it already matches. */
@@ -69,4 +79,8 @@ fun Context.withLanguage(language: AppLanguage): Context {
 fun Context.locale(): Locale = resources.configuration.locales[0]
 
 /** "uk" or "en": the language of this context's texts. */
-fun Context.language(): String = AppLanguage.ofTexts(locale()).tag
+fun Context.language(): String = AppLanguage.ofTexts(locale().language).tag
+
+/** The place's name, or "Address N" while it has none, in this context's language. */
+fun Place.displayName(ctx: Context): String =
+    name.ifBlank { ctx.getString(R.string.place_default, id) }

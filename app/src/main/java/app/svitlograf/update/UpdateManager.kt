@@ -14,7 +14,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
-import org.json.JSONException
 
 /**
  * Self-updates for the GitHub build: the Mac mini serves `latest.json` and the APKs next to it
@@ -51,8 +50,6 @@ object UpdateManager {
             val latest = readLatest(connection) ?: return available(ctx)
             remember(ctx, latest)
         } catch (e: IOException) {
-            lastKnownAfterFailure(ctx, e)
-        } catch (e: JSONException) {
             lastKnownAfterFailure(ctx, e)
         } catch (e: IllegalArgumentException) {
             lastKnownAfterFailure(ctx, e)

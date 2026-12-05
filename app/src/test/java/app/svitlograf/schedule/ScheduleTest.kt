@@ -6,8 +6,11 @@ import app.svitlograf.model.Power
 import app.svitlograf.model.PowerSnapshot
 import app.svitlograf.model.Region
 import app.svitlograf.model.ScheduleChange
-import java.time.LocalDate
-import java.time.LocalDateTime
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -62,29 +65,29 @@ class ScheduleTest {
         val snapshot = PowerSnapshot.build(
             odesa,
             group = "2.1",
-            now = LocalDateTime.of(2026, 11, 4, 13, 58),
+            now = LocalDateTime(2026, 11, 4, 13, 58),
         )
 
         assertEquals(Power.ON, snapshot.power)
-        assertEquals(LocalDateTime.of(2026, 11, 4, 14, 0), snapshot.nextChange)
+        assertEquals(LocalDateTime(2026, 11, 4, 14, 0), snapshot.nextChange)
     }
 
     @Test fun snapshotDuringOutage() {
         val snapshot = PowerSnapshot.build(
             odesa,
             group = "2.1",
-            now = LocalDateTime.of(2026, 11, 4, 15, 10),
+            now = LocalDateTime(2026, 11, 4, 15, 10),
         )
 
         assertEquals(Power.OFF, snapshot.power)
-        assertEquals(LocalDateTime.of(2026, 11, 4, 18, 0), snapshot.nextChange)
+        assertEquals(LocalDateTime(2026, 11, 4, 18, 0), snapshot.nextChange)
     }
 
     @Test fun eveningWithoutTomorrow() {
         val snapshot = PowerSnapshot.build(
             odesa,
             group = "2.1",
-            now = LocalDateTime.of(2026, 11, 4, 19, 0),
+            now = LocalDateTime(2026, 11, 4, 19, 0),
         )
 
         assertEquals(Power.ON, snapshot.power)
@@ -95,17 +98,17 @@ class ScheduleTest {
         val noScheduleThatDay = PowerSnapshot.build(
             odesa,
             group = "2.1",
-            now = LocalDateTime.of(2026, 12, 1, 12, 0),
+            now = LocalDateTime(2026, 12, 1, 12, 0),
         )
         val noGroup = PowerSnapshot.build(
             odesa,
             group = null,
-            now = LocalDateTime.of(2026, 11, 4, 12, 0),
+            now = LocalDateTime(2026, 11, 4, 12, 0),
         )
         val regionWithoutSchedule = PowerSnapshot.build(
             feed.region("dnipro-dnem"),
             group = "1.1",
-            now = LocalDateTime.of(2026, 11, 4, 12, 0),
+            now = LocalDateTime(2026, 11, 4, 12, 0),
         )
 
         assertEquals(Power.UNKNOWN, noScheduleThatDay.power)
@@ -118,12 +121,12 @@ class ScheduleTest {
         val tomorrowSlots = offDuring(0 until 8)
 
         val intervals = ScheduleCalculator.intervals(
-            listOf(DaySlots(day, todaySlots), DaySlots(day.plusDays(1), tomorrowSlots)),
+            listOf(DaySlots(day, todaySlots), DaySlots(tomorrow, tomorrowSlots)),
         )
 
         assertEquals(1, intervals.size)
-        assertEquals(LocalDateTime.of(2026, 11, 4, 21, 0), intervals[0].start)
-        assertEquals(LocalDateTime.of(2026, 11, 5, 4, 0), intervals[0].end)
+        assertEquals(LocalDateTime(2026, 11, 4, 21, 0), intervals[0].start)
+        assertEquals(LocalDateTime(2026, 11, 5, 4, 0), intervals[0].end)
         assertEquals("21:00–24:00", ScheduleFormatter.formatDay(DaySlots(day, todaySlots)))
     }
 
@@ -131,17 +134,17 @@ class ScheduleTest {
         val todaySlots = offDuring(42 until 48)
         val tomorrowSlots = offDuring(0 until 8)
         val region = testRegion(
-            "5.1" to listOf(DaySlots(day, todaySlots), DaySlots(day.plusDays(1), tomorrowSlots)),
+            "5.1" to listOf(DaySlots(day, todaySlots), DaySlots(tomorrow, tomorrowSlots)),
         )
 
         val snapshot = PowerSnapshot.build(
             region,
             group = "5.1",
-            now = LocalDateTime.of(2026, 11, 4, 22, 0),
+            now = LocalDateTime(2026, 11, 4, 22, 0),
         )
 
         assertEquals(Power.OFF, snapshot.power)
-        assertEquals(LocalDateTime.of(2026, 11, 5, 4, 0), snapshot.nextChange)
+        assertEquals(LocalDateTime(2026, 11, 5, 4, 0), snapshot.nextChange)
     }
 
     @Test fun noOutagesFormatsAsNull() {
@@ -158,19 +161,19 @@ class ScheduleTest {
         val region = testRegion(
             "2.1" to listOf(
                 DaySlots(day, BooleanArray(DaySlots.SLOTS).also { it[30] = true }),
-                DaySlots(day.plusDays(1), BooleanArray(DaySlots.SLOTS).also { it[10] = true }),
+                DaySlots(tomorrow, BooleanArray(DaySlots.SLOTS).also { it[10] = true }),
             ),
         )
 
         assertEquals(
-            listOf(ScheduleChange.DayChanged(day), ScheduleChange.NewDay(day.plusDays(1))),
+            listOf(ScheduleChange.DayChanged(day), ScheduleChange.NewDay(tomorrow)),
             ScheduleChangeDetector.changes(seen, region, group = "2.1", today = day),
         )
     }
 
     @Test fun diffIgnoresPastDays() {
         val region = testRegion(
-            "2.1" to listOf(DaySlots(day.minusDays(1), BooleanArray(DaySlots.SLOTS))),
+            "2.1" to listOf(DaySlots(day.minus(1, DateTimeUnit.DAY), BooleanArray(DaySlots.SLOTS))),
         )
 
         val changes = ScheduleChangeDetector.changes(emptyMap(), region, group = "2.1", today = day)
@@ -180,7 +183,8 @@ class ScheduleTest {
 
     private val feed = FeedParser.parse(javaClass.getResource("/sample.json")!!.readText())
     private val odesa = feed.region("odeska-oblast")!!
-    private val day = LocalDate.of(2026, 11, 4)
+    private val day = LocalDate(2026, 11, 4)
+    private val tomorrow = day.plus(1, DateTimeUnit.DAY)
 
     private fun offDuring(slots: IntRange) = BooleanArray(DaySlots.SLOTS) { it in slots }
 

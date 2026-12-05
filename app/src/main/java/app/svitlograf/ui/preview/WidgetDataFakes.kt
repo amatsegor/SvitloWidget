@@ -2,10 +2,11 @@ package app.svitlograf.ui.preview
 
 import app.svitlograf.localization.AppLanguage
 import app.svitlograf.model.Region
-import app.svitlograf.schedule.ScheduleCalculator.KYIV
 import app.svitlograf.ui.preview.PreviewFakes.day
 import app.svitlograf.ui.preview.PreviewFakes.now
+import app.svitlograf.ui.preview.PreviewFakes.tomorrow
 import app.svitlograf.widget.WidgetData
+import java.util.concurrent.TimeUnit
 
 /** What the widget previews render: a home address with today's and tomorrow's outages. */
 object WidgetDataFakes {
@@ -16,8 +17,8 @@ object WidgetDataFakes {
     val region: Region = PreviewFakes.odesaRegion(
         groups = mapOf(
             "2.1" to listOf(
-                day(now.toLocalDate(), 16 until 24, 32 until 40),
-                day(now.toLocalDate().plusDays(1), 12 until 20),
+                day(now.date, 16 until 24, 32 until 40),
+                day(tomorrow, 12 until 20),
             ),
         ),
     )
@@ -29,8 +30,8 @@ object WidgetDataFakes {
         region = PreviewFakes.odesaRegion(
             groups = mapOf(
                 "2.1" to listOf(
-                    day(now.toLocalDate(), 24 until 32, 40 until 44),
-                    day(now.toLocalDate().plusDays(1), 4 until 12, 20 until 28, 36 until 44),
+                    day(now.date, 24 until 32, 40 until 44),
+                    day(tomorrow, 4 until 12, 20 until 28, 36 until 44),
                 ),
             ),
         ),
@@ -39,7 +40,7 @@ object WidgetDataFakes {
     /** One more outage today (16:00–20:00); tomorrow's schedule isn't published yet. */
     val tomorrowUnknown = home(
         region = PreviewFakes.odesaRegion(
-            groups = mapOf("2.1" to listOf(day(now.toLocalDate(), 32 until 40))),
+            groups = mapOf("2.1" to listOf(day(now.date, 32 until 40))),
         ),
     )
 
@@ -68,7 +69,7 @@ object WidgetDataFakes {
         place = PreviewFakes.homePlace,
         region = region,
         manyPlaces = false,
-        fetchedAt = now.minusMinutes(FETCHED_MINUTES_AGO).atZone(KYIV).toInstant().toEpochMilli(),
+        fetchedAt = PreviewFakes.fetchedAtMillis - TimeUnit.MINUTES.toMillis(FETCHED_MINUTES_AGO),
         language = AppLanguage.SYSTEM,
         now = now,
     )

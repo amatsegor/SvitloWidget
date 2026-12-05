@@ -12,19 +12,20 @@ import app.svitlograf.model.Place
 import app.svitlograf.model.ScheduleChange
 import app.svitlograf.schedule.FeedParser
 import app.svitlograf.schedule.ScheduleCalculator
-import app.svitlograf.schedule.ScheduleCalculator.KYIV
 import app.svitlograf.schedule.ScheduleChangeDetector
 import app.svitlograf.storage.FeedStorage
 import app.svitlograf.storage.PreferenceStorage
-import app.svitlograf.sync.FeedSynchronizer
 import app.svitlograf.widget.WidgetData
 import app.svitlograf.widget.WidgetState
 import app.svitlograf.widget.timeline.TimelineContent
 import app.svitlograf.widget.timeline.TimelinePainter
 import app.svitlograf.widget.timeline.TimelineStyle
 import java.io.File
-import java.time.LocalDate
-import java.time.LocalDateTime
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -39,7 +40,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], qualifiers = "en")
 class RegressionTest {
     @Test fun pickingAScheduleAgainDoesNotAnnounceItAsNew() {
-        val today = LocalDateTime.now(KYIV).toLocalDate()
+        val today = ScheduleCalculator.now().date
         File(ctx.filesDir, "feed.json").writeText(sample.replace("2026-11-04", today.toString()))
 
         val prefs = PreferenceStorage(ctx)
@@ -49,12 +50,12 @@ class RegressionTest {
         prefs.setSeen(
             region = "odeska-oblast",
             group = "2.1",
-            signatures = mapOf(today.minusDays(3) to "0".repeat(DaySlots.SLOTS)),
+            signatures = mapOf(today.minus(3, DateTimeUnit.DAY) to "0".repeat(DaySlots.SLOTS)),
         )
 
-        FeedSynchronizer.reseed(ctx, place)
+        prefs.reseed(place, FeedStorage(ctx).load(), today)
 
-        val region = FeedStorage.load(ctx)!!.region("odeska-oblast")!!
+        val region = FeedStorage(ctx).load()!!.region("odeska-oblast")!!
         assertTrue(region.days("2.1").any { it.date == today })
 
         val seen = prefs.seen(region = "odeska-oblast", group = "2.1")!!
@@ -77,14 +78,14 @@ class RegressionTest {
     @Test fun countdownSurvivesTheClockChange() {
         // 25 Oct 2026, 04:00 -> 03:00 in Kyiv: 01:00 to 05:00 is five real hours.
         val acrossClockChange = ScheduleCalculator.millisBetween(
-            LocalDateTime.of(2026, 10, 25, 1, 0),
-            LocalDateTime.of(2026, 10, 25, 5, 0),
+            LocalDateTime(2026, 10, 25, 1, 0),
+            LocalDateTime(2026, 10, 25, 5, 0),
         )
         assertEquals(5 * 3_600_000L, acrossClockChange)
 
         val ordinaryHour = ScheduleCalculator.millisBetween(
-            LocalDateTime.of(2026, 11, 4, 13, 0),
-            LocalDateTime.of(2026, 11, 4, 14, 0),
+            LocalDateTime(2026, 11, 4, 13, 0),
+            LocalDateTime(2026, 11, 4, 14, 0),
         )
         assertEquals(3_600_000L, ordinaryHour)
     }
@@ -126,7 +127,7 @@ class RegressionTest {
         val prefs = PreferenceStorage(ctx)
 
         fun label(): String {
-            val now = LocalDateTime.of(2026, 12, 1, 12, 0)
+            val now = LocalDateTime(2026, 12, 1, 12, 0)
             val place = Place(id = 1, name = "", region = region.id, group = "2.1")
             val data = WidgetData.from(prefs, place, region, LanguageManager.selected(ctx), now)
 
@@ -151,10 +152,13 @@ class RegressionTest {
     }
 
     @Test fun timelineSkipsEmptyBitmapLayers() {
-        val today = LocalDate.of(2026, 11, 4)
-        val now = LocalDateTime.of(2026, 11, 4, 12, 0)
+        val today = LocalDate(2026, 11, 4)
+        val now = LocalDateTime(2026, 11, 4, 12, 0)
         val allOn = DaySlots(today, BooleanArray(DaySlots.SLOTS))
-        val tomorrow = DaySlots(today.plusDays(1), BooleanArray(DaySlots.SLOTS) { it < 4 })
+        val tomorrow = DaySlots(
+            today.plus(1, DateTimeUnit.DAY),
+            BooleanArray(DaySlots.SLOTS) { it < 4 },
+        )
 
         fun content(todaySlots: DaySlots?, tomorrowSlots: DaySlots?) = TimelineContent(
             todaySlots,

@@ -6,6 +6,7 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import app.svitlograf.model.Place
+import app.svitlograf.storage.FeedStorage
 import app.svitlograf.storage.PreferenceStorage
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -30,7 +31,11 @@ class MainViewModelTest {
         prefs = PreferenceStorage(ctx)
         prefs.updatePlace(prefs.places.first().copy(region = "odeska-oblast", group = "2.1"))
 
-        viewModel = MainViewModel(ctx as Application)
+        viewModel = MainViewModel(
+            prefs = PreferenceStorage(ctx),
+            feedStorage = FeedStorage(ctx),
+            platform = AndroidMainPlatform(ctx as Application),
+        )
         idle()
     }
 

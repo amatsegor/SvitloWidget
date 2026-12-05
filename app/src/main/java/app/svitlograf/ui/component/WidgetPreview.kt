@@ -54,7 +54,7 @@ fun WidgetPreview(data: WidgetData, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current.let { context ->
         if (inspection) context else context.applicationContext
     }
-    val language = AppLanguage.ofTexts(LocalLocale.current.platformLocale)
+    val language = AppLanguage.ofTexts(LocalLocale.current.platformLocale.language)
     val glance = remember { GlanceRemoteViews() }
     val clicks = remember(data, inspection) {
         if (inspection) {

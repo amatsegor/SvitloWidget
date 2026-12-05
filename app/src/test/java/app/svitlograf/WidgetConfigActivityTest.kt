@@ -53,7 +53,7 @@ class WidgetConfigActivityTest {
         )
         assertFalse(activity.isFinishing)
         assertNull(shadowActivity.lastRequestedPermission)
-        assertTrue(texts(activity).contains(activity.getString(R.string.widget_config_title)))
+        assertTrue(texts(activity).contains("Яку адресу показувати у віджеті?"))
     }
 
     @Test fun withoutIdFinishes() {

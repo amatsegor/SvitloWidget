@@ -13,11 +13,13 @@ import app.svitlograf.model.Place
 import app.svitlograf.model.PowerSnapshot
 import app.svitlograf.notification.Notifier
 import app.svitlograf.schedule.ScheduleCalculator
-import app.svitlograf.schedule.ScheduleCalculator.KYIV
 import app.svitlograf.storage.FeedStorage
 import app.svitlograf.storage.PreferenceStorage
 import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
+import kotlinx.datetime.toJavaLocalDateTime
+import kotlinx.datetime.toJavaZoneId
+import kotlinx.datetime.toKotlinLocalDateTime
 
 /** Exact alarms: a widget tick at each on/off switch, and a reminder before each outage. */
 object AlarmScheduler {
@@ -30,8 +32,8 @@ object AlarmScheduler {
 
     fun reschedule(ctx: Context) {
         val prefs = PreferenceStorage(ctx)
-        val feed = FeedStorage.load(ctx)
-        val now = LocalDateTime.now(KYIV)
+        val feed = FeedStorage(ctx).load()
+        val now = ScheduleCalculator.now().toJavaLocalDateTime()
         val places = prefs.places
 
         scheduleWidgetTick(ctx, feed, places, now)
@@ -47,7 +49,7 @@ object AlarmScheduler {
         val places = prefs.places
         val upcoming = findOutage(ctx, places, scheduleKey, startMs) ?: return
         val millisLeft =
-            ScheduleCalculator.millisBetween(LocalDateTime.now(KYIV), upcoming.outage.start)
+            ScheduleCalculator.millisBetween(ScheduleCalculator.now(), upcoming.outage.start)
         // Counts the minute in progress; capped at the lead time in case the alarm fired early.
         val minutesLeft = (TimeUnit.MILLISECONDS.toMinutes(millisLeft).coerceAtLeast(0) + 1)
             .coerceAtMost(prefs.minutesBefore.toLong())
@@ -86,8 +88,9 @@ object AlarmScheduler {
             .plusSeconds(MIDNIGHT_DELAY_S)
         val switches = places.mapNotNull { place ->
             PowerSnapshot
-                .build(feed?.region(place.region), place.group, now)
+                .build(feed?.region(place.region), place.group, now.toKotlinLocalDateTime())
                 .nextChange
+                ?.toJavaLocalDateTime()
                 ?.plusSeconds(1)
         }
 
@@ -138,8 +141,9 @@ object AlarmScheduler {
 
         return ScheduleCalculator
             .intervals(region.days(schedule.group))
-            .firstOrNull { it.start.isAfter(now) }
+            .firstOrNull { it.start.toJavaLocalDateTime().isAfter(now) }
             ?.start
+            ?.toJavaLocalDateTime()
     }
 
     /** The reminded outage, if it is still in the current schedule. */
@@ -153,10 +157,10 @@ object AlarmScheduler {
             .from(places) { it.notifyBefore }
             .firstOrNull { it.key == scheduleKey }
             ?: return null
-        val region = FeedStorage.load(ctx)?.region(schedule.region) ?: return null
+        val region = FeedStorage(ctx).load()?.region(schedule.region) ?: return null
         val outage = ScheduleCalculator
             .intervals(region.days(schedule.group))
-            .firstOrNull { epochMillis(it.start) == startMs }
+            .firstOrNull { ScheduleCalculator.epochMillis(it.start) == startMs }
 
         return outage?.let { UpcomingOutage(schedule, it) }
     }
@@ -178,7 +182,7 @@ object AlarmScheduler {
     }
 
     private fun epochMillis(kyivTime: LocalDateTime): Long =
-        kyivTime.atZone(KYIV).toInstant().toEpochMilli()
+        kyivTime.atZone(ScheduleCalculator.KYIV.toJavaZoneId()).toInstant().toEpochMilli()
 
     private fun pendingIntent(
         ctx: Context,
