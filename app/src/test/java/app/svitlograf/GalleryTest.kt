@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
-import android.widget.FrameLayout
 import androidx.test.core.app.ApplicationProvider
 import app.svitlograf.localization.LanguageManager
 import app.svitlograf.model.DaySlots
@@ -13,8 +12,7 @@ import app.svitlograf.model.Region
 import app.svitlograf.schedule.FeedParser
 import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.widget.WidgetData
-import app.svitlograf.widget.WidgetOptions
-import app.svitlograf.widget.WidgetRenderer
+import app.svitlograf.widget.WidgetRender
 import java.io.File
 import java.time.LocalDateTime
 import org.junit.Test
@@ -36,15 +34,28 @@ class GalleryTest {
 
     @Test
     @Config(qualifiers = "uk-w411dp-h891dp-notnight-xxhdpi")
-    fun lightUk() = sizes.forEach { (widthDp, heightDp) ->
-        render("gallery_light_${widthDp}x$heightDp", widthDp, heightDp, LIGHT_WALLPAPER)
-    }
+    fun lightUk() = gallery("gallery_light", LIGHT_WALLPAPER)
 
     @Test
     @Config(qualifiers = "uk-w411dp-h891dp-night-xxhdpi")
-    fun darkUk() = sizes.forEach { (widthDp, heightDp) ->
-        render("gallery_dark_${widthDp}x$heightDp", widthDp, heightDp, DARK_WALLPAPER)
-    }
+    fun darkUk() = gallery("gallery_dark", DARK_WALLPAPER)
+
+    @Test
+    @Config(qualifiers = "en-w411dp-h891dp-notnight-xxhdpi")
+    fun lightEn() = gallery("gallery_light_en", LIGHT_WALLPAPER)
+
+    @Test
+    @Config(qualifiers = "en-w411dp-h891dp-night-xxhdpi")
+    fun darkEn() = gallery("gallery_dark_en", DARK_WALLPAPER)
+
+    /** Below Android 12 Glance resolves colours itself and builds containers differently. */
+    @Test
+    @Config(sdk = [30], qualifiers = "uk-w411dp-h891dp-notnight-xxhdpi")
+    fun sdk30LightUk() = gallery("gallery_sdk30_light", LIGHT_WALLPAPER)
+
+    @Test
+    @Config(sdk = [30], qualifiers = "uk-w411dp-h891dp-night-xxhdpi")
+    fun sdk30DarkUk() = gallery("gallery_sdk30_dark", DARK_WALLPAPER)
 
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
     private val rendersDir = File(System.getProperty("user.dir"), "build/renders")
@@ -70,20 +81,28 @@ class GalleryTest {
         420 to 520,
     )
 
-    private fun render(name: String, widthDp: Int, heightDp: Int, wallpaper: Int) {
+    /** Renders every size to `<prefix>_<W>x<H>.png` on a [wallpaper]-coloured background. */
+    private fun gallery(prefix: String, wallpaper: Int) {
         val prefs = PreferenceStorage(ctx)
         prefs.fetchedAt = System.currentTimeMillis() - 3 * 60_000
 
         val place = Place(id = 1, name = "", region = region.id, group = "2.1")
         val now = LocalDateTime.of(2026, 11, 4, 13, 10)
         val data = WidgetData.from(prefs, place, region, LanguageManager.selected(ctx), now)
-        val remoteViews = WidgetRenderer.build(
-            ctx,
-            data,
-            WidgetOptions.forSize(widthDp, heightDp),
-            clicks = null,
-        )
-        val view = remoteViews.apply(ctx, FrameLayout(ctx))
+
+        sizes.forEach { (widthDp, heightDp) ->
+            render("${prefix}_${widthDp}x$heightDp", data, widthDp, heightDp, wallpaper)
+        }
+    }
+
+    private fun render(
+        name: String,
+        data: WidgetData,
+        widthDp: Int,
+        heightDp: Int,
+        wallpaper: Int,
+    ) {
+        val view = WidgetRender.inflate(ctx, data, widthDp, heightDp)
 
         val density = ctx.resources.displayMetrics.density
         val widthPx = (widthDp * density).toInt()

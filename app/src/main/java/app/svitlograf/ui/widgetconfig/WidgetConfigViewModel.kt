@@ -1,7 +1,6 @@
 package app.svitlograf.ui.widgetconfig
 
 import android.app.Application
-import android.appwidget.AppWidgetManager
 import androidx.lifecycle.ViewModel
 import app.svitlograf.model.Feed
 import app.svitlograf.model.Place
@@ -57,7 +56,8 @@ class WidgetConfigViewModel(private val app: Application, private val widgetId: 
 
     private fun bind(place: Place, openApp: Boolean): WidgetConfigResult {
         prefs.bindWidget(widgetId, place.id)
-        WidgetUpdater.update(app, AppWidgetManager.getInstance(app), widgetId)
+        // On WidgetUpdater's own scope: the screen closes right away, which would cancel ours.
+        WidgetUpdater.update(app, widgetId)
         if (openApp) prefs.selectedPlace = place.id
 
         return WidgetConfigResult(place.id, openApp)

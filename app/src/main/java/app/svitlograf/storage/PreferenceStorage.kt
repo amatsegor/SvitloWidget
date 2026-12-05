@@ -72,6 +72,14 @@ class PreferenceStorage private constructor(private val preferences: SharedPrefe
         get() = preferences.getString(LANGUAGE, "").orEmpty()
         set(value) = preferences.edit { putString(LANGUAGE, value) }
 
+    /**
+     * What the widget picker's generated previews were last published for (app version and
+     * language, see WidgetPreviewPublisher); null before the first publication.
+     */
+    var widgetPreviewKey: String?
+        get() = preferences.getString("preview_key", null)
+        set(value) = preferences.edit { putString("preview_key", value) }
+
     var minutesBefore: Int
         get() = preferences.getInt("minutes_before", DEFAULT_MINUTES_BEFORE)
         set(value) = preferences.edit { putInt("minutes_before", value) }

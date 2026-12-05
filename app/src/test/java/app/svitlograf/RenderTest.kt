@@ -8,7 +8,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
 import android.view.View
-import android.widget.FrameLayout
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import app.svitlograf.localization.LanguageManager
@@ -20,8 +19,7 @@ import app.svitlograf.schedule.FeedParser
 import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.ui.UiClock
 import app.svitlograf.widget.WidgetData
-import app.svitlograf.widget.WidgetOptions
-import app.svitlograf.widget.WidgetRenderer
+import app.svitlograf.widget.WidgetRender
 import java.io.File
 import java.time.LocalDateTime
 import org.junit.After
@@ -219,11 +217,7 @@ class RenderTest {
             LanguageManager.selected(ctx),
             now,
         )
-        val options = WidgetOptions.forSize(widthDp, heightDp)
-
-        val view = WidgetRenderer
-            .build(ctx, data, options, clicks = null)
-            .apply(ctx, FrameLayout(ctx))
+        val view = WidgetRender.inflate(ctx, data, widthDp, heightDp)
 
         val density = ctx.resources.displayMetrics.density
         save(
@@ -347,8 +341,15 @@ class RenderTest {
     ) {
         WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
         UiClock.fixed = LocalDateTime.of(2026, 11, 4, 13, 22)
+        // No update check: its network answer would race the capture and drop the update card.
+        PreferenceStorage(ctx).updateCheckedAt = System.currentTimeMillis()
 
         val activity = Robolectric.buildActivity(activityClass, intent).setup().get()
+        // Runs the widget preview's Glance composition, which lands after the first frame.
+        shadowOf(Looper.getMainLooper()).idle()
+        // Robolectric isn't in touch mode: the first frame focused the first focusable node, the
+        // name field, as the widget preview wasn't there yet. On a phone nothing is focused.
+        activity.window.decorView.findFocus()?.clearFocus()
         shadowOf(Looper.getMainLooper()).idle()
 
         captureFull(activity, File(rendersDir, "$name.png"))

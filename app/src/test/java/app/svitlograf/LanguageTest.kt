@@ -2,10 +2,7 @@ package app.svitlograf
 
 import android.app.LocaleManager
 import android.content.Context
-import android.os.Bundle
 import android.os.LocaleList
-import android.widget.FrameLayout
-import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import app.svitlograf.localization.LanguageManager
 import app.svitlograf.localization.localized
@@ -13,7 +10,7 @@ import app.svitlograf.model.Place
 import app.svitlograf.schedule.FeedParser
 import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.widget.WidgetData
-import app.svitlograf.widget.WidgetRenderer
+import app.svitlograf.widget.WidgetState
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -63,13 +60,7 @@ class LanguageTest {
             now,
         )
 
-        val views = WidgetRenderer.build(ctx, data, Bundle(), clicks = null)
-
-        return views
-            .apply(ctx, FrameLayout(ctx))
-            .findViewById<TextView>(R.id.status)
-            .text
-            .toString()
+        return WidgetState.create(ctx, data, widthDp = 340, heightDp = 260).header.status
     }
 
     private fun saveLanguage(tag: String) {

@@ -3,9 +3,7 @@ package app.svitlograf
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
-import android.os.Bundle
-import android.widget.FrameLayout
-import android.widget.TextView
+import androidx.glance.appwidget.R as GlanceR
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import app.svitlograf.localization.LanguageManager
@@ -20,7 +18,7 @@ import app.svitlograf.storage.FeedStorage
 import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.sync.FeedSynchronizer
 import app.svitlograf.widget.WidgetData
-import app.svitlograf.widget.WidgetRenderer
+import app.svitlograf.widget.WidgetState
 import app.svitlograf.widget.timeline.TimelineContent
 import app.svitlograf.widget.timeline.TimelinePainter
 import app.svitlograf.widget.timeline.TimelineStyle
@@ -109,8 +107,11 @@ class RegressionTest {
         assertEquals(work.id, prefs.placeForWidget(7)?.id)
 
         WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
-        val fresh = shadowOf(AppWidgetManager.getInstance(ctx))
-            .createWidget(Widget::class.java, R.layout.widget)
+        val widgetManager = shadowOf(AppWidgetManager.getInstance(ctx))
+        val fresh = widgetManager.createWidget(
+            Widget::class.java,
+            GlanceR.layout.glance_default_loading_layout,
+        )
 
         assertFalse(prefs.isBound(fresh))
 
@@ -129,13 +130,9 @@ class RegressionTest {
             val place = Place(id = 1, name = "", region = region.id, group = "2.1")
             val data = WidgetData.from(prefs, place, region, LanguageManager.selected(ctx), now)
 
-            val views = WidgetRenderer.build(ctx, data, Bundle(), clicks = null)
+            val state = WidgetState.create(ctx, data, widthDp = 340, heightDp = 260)
 
-            return views
-                .apply(ctx, FrameLayout(ctx))
-                .findViewById<TextView>(R.id.next_label)
-                .text
-                .toString()
+            return state.countdown!!.label
         }
 
         prefs.fetchedAt = System.currentTimeMillis()

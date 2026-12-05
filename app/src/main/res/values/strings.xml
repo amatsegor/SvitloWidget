@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">Svitlograf</string>
     <string name="widget_desc">Power outage schedule for your group, with countdown</string>
+    <string name="widget_preview_next">Off at 14:00</string>
 
     <string name="group_fmt">Group %1$s</string>
     <string name="power_on">Power is on</string>

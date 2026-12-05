@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">Світлограф</string>
     <string name="widget_desc">Графік відключень для вашої черги з відліком часу</string>
+    <string name="widget_preview_next">Вимкнуть о 14:00</string>
 
     <string name="group_fmt">Черга %1$s</string>
     <string name="power_on">Світло є</string>
