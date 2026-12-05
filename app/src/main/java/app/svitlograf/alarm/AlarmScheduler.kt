@@ -6,9 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import app.svitlograf.AlarmReceiver
+import app.svitlograf.alert.ReminderPlanner
 import app.svitlograf.model.Feed
 import app.svitlograf.model.FollowedSchedule
-import app.svitlograf.model.Interval
 import app.svitlograf.model.Place
 import app.svitlograf.model.PowerSnapshot
 import app.svitlograf.notification.Notifier
@@ -16,7 +16,6 @@ import app.svitlograf.schedule.ScheduleCalculator
 import app.svitlograf.storage.FeedStorage
 import app.svitlograf.storage.PreferenceStorage
 import java.time.LocalDateTime
-import java.util.concurrent.TimeUnit
 import kotlinx.datetime.toJavaLocalDateTime
 import kotlinx.datetime.toJavaZoneId
 import kotlinx.datetime.toKotlinLocalDateTime
@@ -47,17 +46,22 @@ object AlarmScheduler {
         if (prefs.lastReminded(scheduleKey) == startMs) return
 
         val places = prefs.places
-        val upcoming = findOutage(ctx, places, scheduleKey, startMs) ?: return
-        val millisLeft =
-            ScheduleCalculator.millisBetween(ScheduleCalculator.now(), upcoming.outage.start)
-        // Counts the minute in progress; capped at the lead time in case the alarm fired early.
-        val minutesLeft = (TimeUnit.MILLISECONDS.toMinutes(millisLeft).coerceAtLeast(0) + 1)
-            .coerceAtMost(prefs.minutesBefore.toLong())
+        val upcoming = ReminderPlanner.findOutage(
+            places,
+            FeedStorage(ctx).load(),
+            scheduleKey,
+            startMs,
+        ) ?: return
+        val minutesLeft = ReminderPlanner.minutesLeft(
+            ScheduleCalculator.now(),
+            upcoming.interval.start,
+            prefs.minutesBefore,
+        )
 
         Notifier.reminder(
             ctx,
             upcoming.schedule,
-            upcoming.outage,
+            upcoming.interval,
             minutesLeft,
             manyPlaces = places.size > 1,
         )
@@ -70,9 +74,6 @@ object AlarmScheduler {
     private const val REMIND_REQUEST_BASE = 10_000
     private const val MIDNIGHT_DELAY_S = 5L
     private const val LATE_DELAY_S = 2L
-
-    /** An outage of a followed schedule that a reminder is about. */
-    private class UpcomingOutage(val schedule: FollowedSchedule, val outage: Interval)
 
     /** Widget refresh at the earliest on/off switch of any place, or just after midnight. */
     private fun scheduleWidgetTick(
@@ -136,34 +137,10 @@ object AlarmScheduler {
         feed: Feed?,
         schedule: FollowedSchedule,
         now: LocalDateTime,
-    ): LocalDateTime? {
-        val region = feed?.region(schedule.region)?.takeIf { !it.emergency } ?: return null
-
-        return ScheduleCalculator
-            .intervals(region.days(schedule.group))
-            .firstOrNull { it.start.toJavaLocalDateTime().isAfter(now) }
-            ?.start
+    ): LocalDateTime? =
+        ReminderPlanner
+            .nextOutageStart(feed, schedule, now.toKotlinLocalDateTime())
             ?.toJavaLocalDateTime()
-    }
-
-    /** The reminded outage, if it is still in the current schedule. */
-    private fun findOutage(
-        ctx: Context,
-        places: List<Place>,
-        scheduleKey: String,
-        startMs: Long,
-    ): UpcomingOutage? {
-        val schedule = FollowedSchedule
-            .from(places) { it.notifyBefore }
-            .firstOrNull { it.key == scheduleKey }
-            ?: return null
-        val region = FeedStorage(ctx).load()?.region(schedule.region) ?: return null
-        val outage = ScheduleCalculator
-            .intervals(region.days(schedule.group))
-            .firstOrNull { ScheduleCalculator.epochMillis(it.start) == startMs }
-
-        return outage?.let { UpcomingOutage(schedule, it) }
-    }
 
     private fun setAlarm(ctx: Context, time: LocalDateTime, operation: PendingIntent) {
         val alarmManager = ctx.getSystemService(AlarmManager::class.java)

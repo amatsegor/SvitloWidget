@@ -2,8 +2,6 @@ package app.svitlograf.ui.component
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -13,9 +11,8 @@ import androidx.compose.ui.tooling.preview.AndroidUiModes.UI_MODE_NIGHT_YES
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.svitlograf.sharedui.resources.Res
-import app.svitlograf.sharedui.resources.permissions_sub
 import app.svitlograf.sharedui.resources.section_permissions
-import app.svitlograf.ui.label
+import app.svitlograf.ui.permissionsHint
 import app.svitlograf.ui.system.AppPermission
 import app.svitlograf.ui.theme.SvitlografTheme
 import org.jetbrains.compose.resources.stringResource
@@ -36,22 +33,13 @@ fun PermissionsCard(permissions: List<AppPermission>, onAllow: (AppPermission) -
         )
 
         Text(
-            stringResource(Res.string.permissions_sub),
+            stringResource(permissionsHint),
             style = MaterialTheme.typography.bodyMedium,
             color = colors.onTertiaryContainer,
             modifier = Modifier.padding(top = 2.dp),
         )
 
-        permissions.forEachIndexed { index, permission ->
-            Button(
-                onClick = { onAllow(permission) },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.tertiary,
-                    contentColor = colors.onTertiary
-                ),
-                modifier = Modifier.padding(top = if (index == 0) 12.dp else 4.dp),
-            ) { Text(stringResource(permission.label)) }
-        }
+        PermissionButtons(permissions, onAllow)
     }
 }
 

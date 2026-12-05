@@ -1,13 +1,8 @@
 package app.svitlograf.ui.component
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,9 +11,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.AndroidUiModes.UI_MODE_NIGHT_YES
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -43,7 +35,6 @@ fun ChannelSection(
     onPickOnMap: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    val focusManager = LocalFocusManager.current
     // A new link (attached, removed, another address) replaces what was typed.
     var link by rememberSaveable(state.link) { mutableStateOf(state.link) }
 
@@ -59,26 +50,16 @@ fun ChannelSection(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 
-    OutlinedTextField(
+    TextInput(
         value = link,
         onValueChange = { link = it },
-        label = { Text(stringResource(Res.string.sb_link)) },
-        placeholder = { Text(stringResource(Res.string.sb_link_hint)) },
-        singleLine = true,
-        shape = RoundedCornerShape(16.dp),
-        keyboardOptions = KeyboardOptions(
-            keyboardType = KeyboardType.Uri,
-            imeAction = ImeAction.Done,
+        config = TextInputConfig(
+            label = stringResource(Res.string.sb_link),
+            placeholder = stringResource(Res.string.sb_link_hint),
+            kind = TextInputKind.Link,
+            onDone = { onAttach(link) },
         ),
-        keyboardActions = KeyboardActions(
-            onDone = {
-                focusManager.clearFocus()
-                onAttach(link)
-            },
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 10.dp),
+        modifier = Modifier.padding(top = 10.dp),
     )
 
     ChannelButtons(

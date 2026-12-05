@@ -85,8 +85,8 @@ class PreferenceStorage(
     // Settings and sync state
 
     /**
-     * The language picked in the app before Android 13 ("uk", "en", or "" for the system one);
-     * see LanguageManager.
+     * The language picked in the app ("uk", "en", or "" for the system one): the Android 12 and
+     * older choice (see LanguageManager) and the iOS in-app language shared with its extensions.
      */
     var language: String
         get() = settings.getString(LANGUAGE, "")

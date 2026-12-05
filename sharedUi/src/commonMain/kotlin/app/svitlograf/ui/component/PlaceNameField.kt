@@ -1,14 +1,8 @@
 package app.svitlograf.ui.component
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,12 +11,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.tooling.preview.AndroidUiModes.UI_MODE_NIGHT_YES
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -45,41 +33,30 @@ fun PlaceNameField(
     onFocusHandled: () -> Unit,
     onRename: (placeId: Int, name: String) -> Unit,
 ) {
-    val focusManager = LocalFocusManager.current
-    val focusRequester = remember { FocusRequester() }
     var text by rememberSaveable(place.id) { mutableStateOf(place.name) }
     var focused by remember { mutableStateOf(false) }
 
     LaunchedEffect(place.id, place.name) { if (!focused) text = place.name }
-    LaunchedEffect(place.id) {
-        if (focusRequested) {
-            focusRequester.requestFocus()
-            onFocusHandled()
-        }
-    }
 
-    OutlinedTextField(
+    TextInput(
         value = text,
         onValueChange = { text = it.take(Place.MAX_NAME_LENGTH) },
-        label = { Text(stringResource(Res.string.place_name)) },
-        placeholder = { Text(stringResource(Res.string.place_name_hint)) },
-        singleLine = true,
-        shape = RoundedCornerShape(16.dp),
-        keyboardOptions = KeyboardOptions(
-            capitalization = KeyboardCapitalization.Sentences,
-            imeAction = ImeAction.Done
+        config = TextInputConfig(
+            label = stringResource(Res.string.place_name),
+            placeholder = stringResource(Res.string.place_name_hint),
+            kind = TextInputKind.Name,
+            onDone = { onRename(place.id, text) },
         ),
-        keyboardActions = KeyboardActions(onDone = {
-            onRename(place.id, text)
-            focusManager.clearFocus()
-        }),
-        modifier = Modifier
-            .fillMaxWidth()
-            .focusRequester(focusRequester)
-            .onFocusChanged { focusState ->
-                if (focused && !focusState.isFocused) onRename(place.id, text)
-                focused = focusState.isFocused
+        focus = TextInputFocus(
+            requestKey = place.id,
+            requested = focusRequested,
+            onHandled = onFocusHandled,
+            onFocusChange = { isFocused ->
+                if (focused && !isFocused) onRename(place.id, text)
+
+                focused = isFocused
             },
+        ),
     )
 }
 
