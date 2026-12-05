@@ -55,6 +55,18 @@ object WidgetStateFakes {
 
     fun headerNotSet(ctx: Context): WidgetHeaderState = notSet(ctx).header
 
+    /** The channel says "power on" as scheduled: "· факт: є 2 год 25 хв". */
+    fun headerActual(ctx: Context): WidgetHeaderState =
+        widget(ctx, WidgetDataFakes.actual, MEDIUM_WIDTH_DP, MEDIUM_HEIGHT_DP).header
+
+    /** The channel says "power off" while the schedule says on: "⚠ · факт: нема 36 хв". */
+    fun headerActualMismatch(ctx: Context): WidgetHeaderState =
+        widget(ctx, WidgetDataFakes.actualMismatch, MEDIUM_WIDTH_DP, MEDIUM_HEIGHT_DP).header
+
+    /** The channel was last read two hours ago: "· факт: ?". */
+    fun headerActualUnknown(ctx: Context): WidgetHeaderState =
+        widget(ctx, WidgetDataFakes.actualStale, MEDIUM_WIDTH_DP, MEDIUM_HEIGHT_DP).header
+
     /** "Off at 16:00 · in " and a live countdown. */
     fun countdown(ctx: Context): CountdownState = requireNotNull(medium(ctx).countdown)
 

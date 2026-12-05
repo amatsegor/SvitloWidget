@@ -3,14 +3,18 @@ package app.svitlograf.ui.main
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.svitlograf.localization.AppLanguage
+import app.svitlograf.model.ChannelLink
 import app.svitlograf.model.Feed
+import app.svitlograf.model.GroupMatch
 import app.svitlograf.model.Place
 import app.svitlograf.model.Release
 import app.svitlograf.schedule.ScheduleCalculator
 import app.svitlograf.schedule.ScheduleFormatter
 import app.svitlograf.storage.FeedStorage
 import app.svitlograf.storage.PreferenceStorage
+import app.svitlograf.sync.ChannelChecker
 import app.svitlograf.ui.UiClock
+import app.svitlograf.ui.component.ChannelSectionState
 import app.svitlograf.ui.component.WidgetPreviewState
 import app.svitlograf.ui.system.AppPermission
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +33,7 @@ class MainViewModel(
     private val prefs: PreferenceStorage,
     private val feedStorage: FeedStorage,
     private val platform: MainPlatform,
+    private val channels: ChannelChecker,
 ) : ViewModel() {
     companion object {
         private const val PERCENT = 100
@@ -57,6 +62,8 @@ class MainViewModel(
         val region = loadedFeed?.region(place.region)
         val language = AppLanguage.fromTag(platform.languageTag)
         val update = if (platform.updatesEnabled) platform.availableUpdate() else null
+        val now = UiClock.now()
+        val channelState = place.channel?.let(prefs::channelState)
 
         mutableState.update {
             it.copy(
@@ -75,13 +82,21 @@ class MainViewModel(
                 appVersion = platform.appVersion,
                 fetchedAt = fetchedAt(),
                 lastError = prefs.lastError,
+                channel = ChannelSectionState.create(
+                    place = place,
+                    state = channelState,
+                    checking = place.channel != null && checkingChannel == place.channel,
+                    regions = loadedFeed?.regions.orEmpty(),
+                    today = now.date,
+                ),
                 widget = WidgetPreviewState(
                     place = place,
                     region = region,
                     manyPlaces = places.size > 1,
                     fetchedAt = prefs.fetchedAt,
                     language = language,
-                    now = UiClock.now(),
+                    channel = channelState,
+                    now = now,
                 ),
             )
         }
@@ -173,6 +188,23 @@ class MainViewModel(
         refresh()
     }
 
+    // SvitloBot channel
+
+    /**
+     * Attaches the channel in [text] (a link, "@name", or text shared from Telegram) to the
+     * selected address and reads it.
+     */
+    fun attachChannel(text: String) = setChannel(ChannelLink.find(text))
+
+    /** "Check": reads the channel in [text], or the selected address's own when [text] has none. */
+    fun checkChannel(text: String) = setChannel(ChannelLink.find(text) ?: current.channel)
+
+    fun removeChannel() {
+        val place = current
+
+        if (place.channel != null) placeChanged(place.copy(channel = null))
+    }
+
     // App updates
 
     /** A [manual] check says so when the app is already up to date. */
@@ -208,6 +240,7 @@ class MainViewModel(
     private val effectChannel = Channel<MainEffect>(Channel.BUFFERED)
     private var feed: Feed? = null
     private var checkingUpdates = false
+    private var checkingChannel: String? = null
     private var installWhenAllowed = false
 
     // The preferences hold their listeners weakly, so these must stay fields.
@@ -230,6 +263,42 @@ class MainViewModel(
         platform.updateWidgets()
         platform.rescheduleAlarms()
         refresh()
+    }
+
+    /** Stores [name] on the selected address and reads it; null: the text had no channel. */
+    private fun setChannel(name: String?) {
+        if (name == null) {
+            effectChannel.trySend(MainEffect.BadChannelLink)
+            return
+        }
+
+        val place = current.copy(channel = name)
+
+        prefs.updatePlace(place)
+        checkingChannel = name
+        refresh()
+
+        viewModelScope.launch {
+            val state = withContext(Dispatchers.IO) { channels.check(name, place) }
+
+            if (checkingChannel == name) checkingChannel = null
+            adoptSchedule(name, state.match)
+        }
+    }
+
+    /**
+     * An address without a schedule yet takes the one its channel follows; the address that is
+     * selected now only, and only while it still has that channel.
+     */
+    private fun adoptSchedule(channel: String, match: GroupMatch?) {
+        val place = current
+
+        if (match != null && !place.configured && place.channel == channel) {
+            placeChanged(place.copy(region = match.region, group = match.group))
+        } else {
+            platform.updateWidgets()
+            refresh()
+        }
     }
 
     /** The stored lead time, or the default if it is not one of the choices. */

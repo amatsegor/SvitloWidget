@@ -21,7 +21,6 @@ import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.preview.ExperimentalGlancePreviewApi
 import androidx.glance.preview.Preview
-import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import app.svitlograf.R
@@ -65,15 +64,7 @@ fun WidgetHeader(
                 .defaultWeight()
                 .padding(start = 12.dp),
         ) {
-            Text(
-                state.status,
-                style = TextStyle(
-                    color = colors.onSurface.provider,
-                    fontSize = state.statusSizeSp.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-                maxLines = 1,
-            )
+            WidgetStatusLine(state)
 
             Text(
                 state.subtitle,
@@ -143,6 +134,48 @@ private fun WidgetHeaderNotSetLightPreview() = WidgetPreviewFrame(WidgetColorsFa
 @Composable
 private fun WidgetHeaderNotSetDarkPreview() = WidgetPreviewFrame(WidgetColorsFakes.dark) {
     WidgetHeader(WidgetStateFakes.headerNotSet(LocalContext.current), onRefresh = null)
+}
+
+@OptIn(ExperimentalGlancePreviewApi::class)
+@Preview(widthDp = WidgetStateFakes.MEDIUM_WIDTH_DP)
+@Composable
+private fun WidgetHeaderActualLightPreview() = WidgetPreviewFrame(WidgetColorsFakes.light) {
+    WidgetHeader(WidgetStateFakes.headerActual(LocalContext.current), onRefresh = null)
+}
+
+@OptIn(ExperimentalGlancePreviewApi::class)
+@Preview(widthDp = WidgetStateFakes.MEDIUM_WIDTH_DP)
+@Composable
+private fun WidgetHeaderActualDarkPreview() = WidgetPreviewFrame(WidgetColorsFakes.dark) {
+    WidgetHeader(WidgetStateFakes.headerActual(LocalContext.current), onRefresh = null)
+}
+
+@OptIn(ExperimentalGlancePreviewApi::class)
+@Preview(widthDp = WidgetStateFakes.MEDIUM_WIDTH_DP)
+@Composable
+private fun WidgetHeaderActualMismatchLightPreview() = WidgetPreviewFrame(WidgetColorsFakes.light) {
+    WidgetHeader(WidgetStateFakes.headerActualMismatch(LocalContext.current), onRefresh = null)
+}
+
+@OptIn(ExperimentalGlancePreviewApi::class)
+@Preview(widthDp = WidgetStateFakes.MEDIUM_WIDTH_DP)
+@Composable
+private fun WidgetHeaderActualMismatchDarkPreview() = WidgetPreviewFrame(WidgetColorsFakes.dark) {
+    WidgetHeader(WidgetStateFakes.headerActualMismatch(LocalContext.current), onRefresh = null)
+}
+
+@OptIn(ExperimentalGlancePreviewApi::class)
+@Preview(widthDp = WidgetStateFakes.MEDIUM_WIDTH_DP)
+@Composable
+private fun WidgetHeaderActualUnknownLightPreview() = WidgetPreviewFrame(WidgetColorsFakes.light) {
+    WidgetHeader(WidgetStateFakes.headerActualUnknown(LocalContext.current), onRefresh = null)
+}
+
+@OptIn(ExperimentalGlancePreviewApi::class)
+@Preview(widthDp = WidgetStateFakes.MEDIUM_WIDTH_DP)
+@Composable
+private fun WidgetHeaderActualUnknownDarkPreview() = WidgetPreviewFrame(WidgetColorsFakes.dark) {
+    WidgetHeader(WidgetStateFakes.headerActualUnknown(LocalContext.current), onRefresh = null)
 }
 
 @OptIn(ExperimentalGlancePreviewApi::class)

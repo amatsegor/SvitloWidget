@@ -4,7 +4,7 @@ Android home-screen widget with Ukraine's rolling power-outage schedule for a ch
 
 - Repo: https://github.com/decadance/SvitloWidget (public, MIT, owner `decadance`)
 - Package / applicationId: `app.svitlograf`
-- Current release: **1.2.1** (versionCode **7**), published 2026-11-29, tag `v1.2.1` = `main` @ `d6c6757`
+- Current release: **1.3.0** (versionCode **9**), published 2026-12-05, tag `v1.3.0` = `main` @ `4b581f0` (GitHub release; update feed still serves 1.2.1)
 - Update feed (live): https://beta.decadance.me/svitlograf/latest.json
 - Privacy policy (live): https://beta.decadance.me/svitlograf/privacy.html (contact: viodance@gmail.com)
 - Google Play: prepared (`play` flavor, AAB, listing texts, 9:16 screenshots), account `decadance-dev` awaiting identity verification
@@ -28,15 +28,17 @@ Android home-screen widget with Ukraine's rolling power-outage schedule for a ch
 ```
 settings.gradle.kts             Three modules: :app → :sharedUi → :shared
 shared/                         Kotlin Multiplatform, no Compose: android, iosArm64/iosSimulatorArm64, watchosArm64/watchosSimulatorArm64
-  src/commonMain/kotlin/        model/, schedule/ (kotlinx-datetime, kotlinx-serialization-json tree API), storage/ (PreferenceStorage
-                                over multiplatform-settings, FeedStorage over FeedFile), sync/FeedFetcher, localization/AppLanguage,
-                                ui/ (UiClock, MainViewModel + MainUiState/MainEffect/MainPlatform, WidgetConfigViewModel, state classes)
-  src/androidMain/kotlin/       PreferenceStorage(ctx), FeedStorage(ctx) factories, HttpFeedFetcher, Region.android.kt
-  src/appleMain/kotlin/         UrlSessionFeedFetcher (NSURLSession), Region.apple.kt
+  src/commonMain/kotlin/        model/ (incl. the SvitloBot types ChannelLink, ChannelPage, ChannelState, GroupMatch), schedule/ (kotlinx-datetime,
+                                kotlinx-serialization-json tree API; FeedParser, ChannelParser), storage/ (PreferenceStorage
+                                over multiplatform-settings, FeedStorage over FeedFile), sync/ (FeedFetcher, ChannelFetcher + ChannelChecker),
+                                localization/AppLanguage, ui/ (UiClock, MainViewModel + MainUiState/MainEffect/MainPlatform,
+                                WidgetConfigViewModel, state classes such as ChannelSectionState/ChannelStatus)
+  src/androidMain/kotlin/       PreferenceStorage(ctx), FeedStorage(ctx) factories, HttpFeedFetcher, HttpChannelFetcher, Region.android.kt
+  src/appleMain/kotlin/         UrlSessionFeedFetcher, UrlSessionChannelFetcher (NSURLSession), Region.apple.kt
   src/commonTest/kotlin/        Pure tests (kotlin.test, MapSettings); run as :shared:testAndroidHostTest
 sharedUi/                       Compose Multiplatform UI: android, iosArm64/iosSimulatorArm64 (Compose has no watchOS)
-  src/commonMain/kotlin/        theme/, ui/component/ (one composable per file with previews), screens (MainScreen, WidgetConfigScreen),
-                                ui/preview/ (fakes), MainHost, LocalWidgetPreview, Labels
+  src/commonMain/kotlin/        theme/, ui/component/ (one composable per file with previews), screens (MainScreen, WidgetConfigScreen,
+                                ChannelMapScreen in ui/channelmap/), ui/preview/ (fakes), MainHost, LocalWidgetPreview, Labels
   src/commonMain/composeResources/  values + values-uk strings, drawable/ icons; `Res` class in app.svitlograf.sharedui.resources
   src/androidMain/, iosMain/    expect/actual pieces: SvitlografTheme colours, NotificationPermissionRequest
   src/androidHostTest/kotlin/   ComposeStringsTest (en/uk parity of the Compose strings)
@@ -48,7 +50,7 @@ app/src/main/java/app/svitlograf/   Packages by type; names are nouns (models) a
   MainActivity, WidgetConfigActivity, Widget (GlanceAppWidgetReceiver), AlarmReceiver, SyncWorker
                                 Android components stay in the root package: launchers, widget_info.xml and WorkManager
                                 store these class names, so never move or rename them
-  sync/                         FeedSynchronizer (fetch → announce → widgets + alarms), ChangeAnnouncer (schedule/emergency
+  sync/                         FeedSynchronizer (fetch → announce → SvitloBot channels → widgets + alarms), ChangeAnnouncer (schedule/emergency
                                 notifications), SyncScheduler (WorkManager, 15 min)
   alarm/                        AlarmScheduler: exact alarms for widget ticks and pre-outage reminders
   notification/                 Notifier (channels; new/changed schedule, reminder, emergency, update available)
@@ -58,7 +60,7 @@ app/src/main/java/app/svitlograf/   Packages by type; names are nouns (models) a
                                 UpdateInstaller (interface each flavor's ApkInstaller implements)
   widget/                       SvitlografWidget (GlanceAppWidget), WidgetUpdater, WidgetData (incl. language),
                                 WidgetPlan, WidgetTexts, UpcomingRow, WidgetState + parts (WidgetHeaderState, BadgeState,
-                                CountdownState, UpcomingState), WidgetColors/WidgetColor (colour roles),
+                                FactState, CountdownState, UpcomingState), WidgetColors/WidgetColor (colour roles),
                                 CountdownViews (Chronometer RemoteViews), WidgetClicks (Glance tap actions),
                                 WidgetPreviewPublisher (the picker's generated previews, Android 15+)
     ui/                         Glance composables, one per file with Light/Dark previews: WidgetScreen, WidgetTheme,
@@ -66,8 +68,11 @@ app/src/main/java/app/svitlograf/   Packages by type; names are nouns (models) a
     layout/                     WidgetLayoutPlanner, WidgetSize, WidgetContent, WidgetLayout
     timeline/                   TimelinePainter (ALPHA_8 bars), TimelineContent, TimelineStyle, TimelineLayers
   ui/                           Android side of the UI; the screens, components, theme and fakes live in :sharedUi
-    component/                  WidgetPreview (the Glance widget as RemoteViews in an AndroidView, with previews)
-    navigation/                 MainDestination (Navigation 3 key)
+    component/                  WidgetPreview (the Glance widget as RemoteViews in an AndroidView, with previews),
+                                ChannelMap (the SvitloBot map in a WebView; a placeholder in previews)
+    channelmap/                 ChannelMapClient (WebViewClient: keeps the map on svitlobot.in.ua, catches the t.me link)
+    navigation/                 MainDestination, ChannelMapDestination (Navigation 3 keys), ChannelMapNavigator (opens the map,
+                                carries the picked channel back)
     system/                     SystemActions (settings intents, pin widget)
     main/                       AndroidMainHost (MainHost: ViewModel factory, system screens), AndroidMainPlatform
                                 (MainPlatform: services, WorkManager, alarms, updates), MainEffectHandler (toasts, APK installer)
@@ -80,7 +85,7 @@ app/src/main/res/layout/        widget_countdown.xml (the widget's Chronometer),
 app/src/main/res/drawable/      ic_* icons, shape_* widget backgrounds filled with @color roles; drawable-nodpi/widget_preview.png
                                 is the picker preview on 8–11 (WidgetData.demo rendered at sdk 30, 250×160 dp xxhdpi, light, uk)
 app/src/main/res/xml/           widget_info.xml (min resize 180×80 dp), locales_config.xml
-app/src/test/                   Robolectric tests + resources/sample.json (real feed snapshot); SharedStringsTest keeps the strings both resource sets use identical
+app/src/test/                   Robolectric tests + resources/sample.json (real feed snapshot) and svitlobot_channel.html (real t.me/s markup); SharedStringsTest keeps the strings both resource sets use identical
 release/<version>.json          Update notes {"uk": "...", "en": "..."} for each version
 scripts/publish-update.sh       Publishes a signed GitHub-flavor APK to the update server
 web/privacy.html                Privacy policy, deployed next to latest.json by the publish script
@@ -98,7 +103,7 @@ keystore.properties.example     Template for local signing config
 `https://raw.githubusercontent.com/chaichuk/UA-power-outages-monitor/main/artifacts/last-message.json`
 (an open project that scrapes DTEK, YASNO and oblenergo sites every ~5 min). Format: `regions[]` with `cpu` (region id, e.g. `odeska-oblast`), `name_ua`, `name_en`, `emergency` (bool), `schedule[group][YYYY-MM-DD]["HH:MM"]` where `1` = power on, anything else = off, 48 half-hour slots. Parsed by `FeedParser`. ~7 KB per check.
 
-**Sync.** `SyncWorker` runs every 15 min (network required) via WorkManager unique work `"sync"`; `SyncScheduler.now()` for a manual/expedited refresh. The worker calls `FeedSynchronizer.sync()`: `HttpFeedFetcher` (the Android `FeedFetcher`; Apple targets have `UrlSessionFeedFetcher` on NSURLSession, no Ktor) downloads the feed, then `ChangeAnnouncer` (with `ScheduleChangeDetector`) compares old vs new schedule per followed schedule (`FollowedSchedule`: addresses sharing a region + group) and fires "new schedule for tomorrow" / "today's schedule changed" notifications. If the source falls behind, the widget marks the update time with ⚠.
+**Sync.** `SyncWorker` runs every 15 min (network required) via WorkManager unique work `"sync"`; `SyncScheduler.now()` for a manual/expedited refresh. The worker calls `FeedSynchronizer.sync()`: `HttpFeedFetcher` (the Android `FeedFetcher`; Apple targets have `UrlSessionFeedFetcher` on NSURLSession, no Ktor) downloads the feed, then `ChangeAnnouncer` (with `ScheduleChangeDetector`) compares old vs new schedule per followed schedule (`FollowedSchedule`: addresses sharing a region + group) and fires "new schedule for tomorrow" / "today's schedule changed" notifications. After that `ChannelChecker.checkAll()` reads each distinct SvitloBot channel once (see **SvitloBot** below), then the widgets and alarms are refreshed. If the source falls behind, the widget marks the update time with ⚠.
 
 **Time.** All schedule math is in Kyiv wall-clock time (`ScheduleCalculator.KYIV`); `ScheduleCalculator.millisBetween` handles the DST switch night. Groups sort naturally via `GroupComparator` (1.1, 1.2 … 10.1). `PowerSnapshot.build(region, group, now)` gives the current power state, next switch and today/tomorrow `DaySlots`.
 
@@ -113,16 +118,18 @@ keystore.properties.example     Template for local signing config
 - Colours reach the launcher as resources, so Material You and day/night recolour the widget without an update, as the old XML did. `WidgetColors` gives each role a `WidgetColor(provider)`: on 31+ the Material You roles take Glance theme roles (`w_on_surface` → `onSurface`, `w_on_surface_variant` → `onSurfaceVariant`, `w_pill` → `secondaryContainer`, `w_on_pill` → `onSecondaryContainer`, `w_track` → `surfaceVariant`, whose dark tone is neutral2_700, not our 800); static roles (`power_*`, `w_error`, on-containers) and every role below 31 are `ColorProvider(day, night)` from our resources. Backgrounds (surface, rows, pill, refresh circle, badge, dot) are `shape_*` drawables whose `<solid>` is the `@color` role, never tinted at runtime; the countdown's colour is `@color/w_on_pill` in its layout.
 - The countdown is a `Chronometer` (`CountdownViews`, `layout/widget_countdown.xml`) embedded with `AndroidRemoteViews`; Glance has none.
 - `WidgetClicks` (`open` / `refresh` Glance actions) is created apart from the UI; null `clicks` leaves the widget untappable (previews).
-- `WidgetLayoutPlanner.choose(size: WidgetSize, content: WidgetContent)` picks the `WidgetLayout` for the current size: mini (status + next switch time), pill-only, medium (bars + intervals), tall (bars + "Upcoming outages" list, thicker bars, bigger status). Narrow widths use a shorter countdown label and hide refresh/badge. `WidgetContent` carries the wrapped line counts of the interval texts and emergency banner, measured with `StaticLayout` in `WidgetPlan` at `WidgetPlan.LINE_TEXT_SP` (the size `WidgetScreen` draws them at), so nothing gets clipped at large font scales.
+- `WidgetLayoutPlanner.choose(size: WidgetSize, content: WidgetContent)` picks the `WidgetLayout` for the current size: mini (status + next switch time), pill-only, medium (bars + intervals), tall (bars + "Upcoming outages" list, thicker bars, bigger status). The interval lines carry the day's power total ("Today: 03:30–10:30 · power 13 h") and stay above the list while they fit: all, then today's only, then none. Per-size layouts on Android 12+ (upstream 1.2.2's RemoteViews map for Samsung clipping) come from `SizeMode.Exact`, so nothing extra is needed. Narrow widths use a shorter countdown label and hide refresh/badge. `WidgetContent` carries the wrapped line counts of the interval texts and emergency banner, measured with `StaticLayout` in `WidgetPlan` at `WidgetPlan.LINE_TEXT_SP` (the size `WidgetScreen` draws them at), so nothing gets clipped at large font scales.
 - Picker preview, by API level. 35+: Glance generated previews. `SvitlografWidget.providePreview` renders `WidgetScreen(WidgetData.demo(language), clicks = null)` at `previewSizeMode` 250×160 and 340×205; `WidgetData.demo` is a fixed schedule (power on at 10:00, off at 14:00) with `demo = true`, which drops the fetch time and the chronometer (the pill says "Off at 14:00"). `WidgetPreviewPublisher.refresh(ctx, pending?)` publishes them with `setWidgetPreviews` when the launcher has none (`generatedPreviewCategories == 0`) or prefs key `preview_key` differs from `key()` (`versionCode:language` of the texts); triggers: `MainActivity.onCreate`, its language change in `onConfigurationChanged`, and `Widget` receiving `MY_PACKAGE_REPLACED` / `LOCALE_CHANGED`. 31–34: `layout/widget_preview.xml` (static header + pill, `@color/w_*`, system language). 26–30: `previewImage` PNG.
 - The timeline is drawn by `TimelinePainter(TimelineContent, TimelineStyle).paint()` as ALPHA_8 mask bitmaps (`TimelineLayers`), shown by `PowerTimeline` as `Image`s tinted with the theme colours, so light/dark and Material You work without redrawing. `TimelinePainter.heightDp()` is what the planner reserves for it.
+
+**SvitloBot (actual state, 1.3.0).** Each address may have `channel` (`Place.channel`, a public SvitloBot Telegram channel). SvitloBot closed its map API to third-party apps on 2026-12-01 (svitlobot.in.ua/api), so `ChannelChecker` (`:shared`, `sync/`) reads Telegram's public web preview `https://t.me/s/<channel>` (~20 latest posts) through a `ChannelFetcher` (`HttpChannelFetcher` on Android, `UrlSessionChannelFetcher` on Apple) during every sync, one request per distinct channel. `ChannelParser` (`schedule/`) parses "🔴/🟢 HH:MM Світло зникло/з'явилося" posts (the time in the text is Kyiv time; the `<time datetime>` is UTC) and the daily "Розклад: на сьогодні, DD.MM.YYYY" post; `GroupMatch.find` compares its intervals with every group in the feed to find the channel's region/group and `GroupMatch.pick` prefers the address's own. The result is a `ChannelState` stored by `PreferenceStorage` in prefs `sb_<channel>` as JSON (the format of upstream 1.3.0); a failed read keeps the last state and only notes the error; an older-than-1 h state is not current (`ChannelState.FRESH_MS`). The widget shows "· факт: є 2 год" next to the status (`FactState`, `WidgetTexts.fact()`), red with ⚠ when it differs from the schedule, "· факт: ?" when stale. The channel is picked on the map (`ChannelMapDestination`: `ChannelMapScreen` in `:sharedUi` with a `map` slot that `:app` fills with `ChannelMap`, a WebView on svitlobot.in.ua/map whose t.me link tap `ChannelMapClient` intercepts), by pasting a link into `ChannelSection` (in `PlaceSection`), or with Android Share from Telegram (`ACTION_SEND` on `MainActivity`). `MainViewModel.attachChannel/checkChannel/removeChannel` store and read it; an address without a schedule adopts the channel's region/group. Test fixture: `app/src/test/resources/svitlobot_channel.html` (real markup; `ChannelPageTest`, `ChannelCheckerTest` in `:app`, the pure tests in `:shared` commonTest). If Telegram changes the preview markup, `ChannelParser.posts` breaks first. `-Pproto` on a debug build installs `app.svitlograf.proto` next to the real app for trying prototypes on the owner's phone (`./gradlew assembleGithubDebug -Pproto`).
 
 **Language.** `AppLanguage` lists the choices (`SYSTEM`, `UKRAINIAN`, `ENGLISH`) with their stored tag; `AppLanguage.ofTexts(language)` maps a language code to the language the texts are shown in (Ukrainian, otherwise English). `LanguageManager.selected(ctx)` reads the pick and `LanguageManager.select(ctx, language)` stores it and applies it through `AppCompatDelegate.setApplicationLocales`. On Android 13+ the per-app language lives in `LocaleManager`; below 13 in prefs key `language`. Activities get it from AppCompat, but receivers/workers/widget do **not**, so background code must localize its context explicitly (this was the 1.2.0 bug: the widget switched to the system language after a resize): notifications use `context.localized()` (`Notifier.dayLabel`/`describe` are the Context-bound formatting); the widget carries the language in `WidgetData.language` and `WidgetState.create` applies it with `Context.withLanguage(language)`, which asks no system service, so previews can render it. `Context.language()` gives the texts' language tag. In Compose, read the language from `LocalLocale.current` (e.g. `AppLanguage.ofTexts(LocalLocale.current.language)`) and strings with Compose resources' `stringResource(Res.string.…)`, so the UI follows the in-app switch without recreating the activity. Compose resources look strings up in `Locale.getDefault()`, which `LanguageManager.applyDefault(configuration)` keeps at the activity's language (called by `MainActivity` and `WidgetConfigActivity` in `onCreate` and, for `MainActivity`, on every configuration change before the views are told). The widget and notifications keep Android resources and `localized()`/`withLanguage()`; `app_name`, `group_lower` and `place_default` exist in both resource sets (`SharedStringsTest` keeps them identical).
 
 **Shared vs platform code.** `commonMain` of `:shared` and `:sharedUi` has no Android or Java APIs (`android.*`, `androidx.core/appcompat/work/glance/activity`, `java.*`, `org.json`, `R`, `BuildConfig`). What a platform must supply goes through a small interface (`MainPlatform` for the ViewModel, `MainHost` for the screen, the `LocalWidgetPreview` slot for the Glance widget preview) or `expect`/`actual` in `<Type>.android.kt` / `<Type>.apple.kt` / `<Type>.ios.kt` next to the common type. Android code builds the common classes through factories named like the type: `PreferenceStorage(ctx)` (SharedPreferences `svitlograf`; the pre-1.3 `reminder_codes` string set migrates once to the string `reminder_code_list`) and `FeedStorage(ctx)` (`files/feed.json`, one process-wide parse cache). Time is kotlinx-datetime (Kyiv `TimeZone`); `:app` keeps java.time only where it does wall-clock arithmetic for alarms and converts at the boundary. JSON is read with the kotlinx-serialization-json tree API (no `@Serializable` models), leniently, as org.json was.
 
-**App UI.** Compose only, in `:sharedUi` (Compose Multiplatform). `MainActivity` hosts a Navigation 3 `NavDisplay` with one entry, `MainDestination` → `MainScreen(AndroidMainHost(activity))`, and provides `LocalWidgetPreview` (the Glance `WidgetPreview`); `WidgetConfigActivity` sets `WidgetConfigScreen(createViewModel, onDone)` directly. Each screen is split in two: the public composable gathers the dependencies (activity, ViewModel, effects) and a private `*Content` renders pure data:
-- `MainScreen(host)` gets `MainViewModel` from `host.createViewModel()`, collects `MainUiState`, hands `MainEffect`s to `host.handle` (`AndroidMainHost` → `MainEffectHandler`: toasts, install permission, `ApkInstaller.install`), runs `NotificationPermissionRequest`, and calls `MainScreenContent(state, actions)` with a `MainActionRouter(viewModel, host)`, which sends each action to the ViewModel or to the host (`pinWidget`, `allow(permission)`, `openPrivacy`, implemented with the `ui/system` intents). `MainViewModel(prefs, feedStorage, platform: MainPlatform)` is a plain multiplatform ViewModel; `AndroidMainPlatform` backs it with system services, WorkManager, alarms and `UpdateManager`.
+**App UI.** Compose only, in `:sharedUi` (Compose Multiplatform). `MainActivity` hosts a Navigation 3 `NavDisplay` with two entries, `MainDestination` → `MainScreen(AndroidMainHost(activity, mapNavigator))` and `ChannelMapDestination` → `ChannelMapScreen(onBack) { ChannelMap(…) }`, and provides `LocalWidgetPreview` (the Glance `WidgetPreview`); `WidgetConfigActivity` sets `WidgetConfigScreen(createViewModel, onDone)` directly. Each screen is split in two: the public composable gathers the dependencies (activity, ViewModel, effects) and a private `*Content` renders pure data:
+- `MainScreen(host)` gets `MainViewModel` from `host.createViewModel()`, collects `MainUiState`, hands `MainEffect`s to `host.handle` (`AndroidMainHost` → `MainEffectHandler`: toasts, install permission, `ApkInstaller.install`), runs `NotificationPermissionRequest`, and calls `MainScreenContent(state, actions)` with a `MainActionRouter(viewModel, host)`, which sends each action to the ViewModel or to the host (`pinWidget`, `allow(permission)`, `openPrivacy`, implemented with the `ui/system` intents). `MainHost` also has `channelLinks` (a `Flow<String>` that `MainScreen` collects into `viewModel.attachChannel`) and `openMap()`: the links picked on the map and shared to the app go through one activity-owned `Channel<String>` (`ChannelMapNavigator.channelLinks`); `ACTION_SEND` is handled only when `savedInstanceState == null` (like the address extra) and in `onNewIntent`. `MainViewModel(prefs, feedStorage, platform: MainPlatform, channels: ChannelChecker)` is a plain multiplatform ViewModel; `AndroidMainPlatform` backs it with system services, WorkManager, alarms and `UpdateManager`.
 - `WidgetConfigScreen(createViewModel, onDone)` gets `WidgetConfigViewModel` and calls `WidgetConfigScreenContent(state, onChoose, onNew)`.
 - Actions are interfaces with no-op defaults, so previews override nothing: `MainActions` extends `PlaceEditorActions` extends `PlaceSectionActions`.
 - `MainUiState.widget` is the selected address's `WidgetPreviewState` (a plain class: a new instance per refresh rebuilds the preview; `WidgetData.of(preview)` turns it into the Glance data); `MainUiState.placeEditor` (`PlaceEditorState`: `places`, `canAdd`, `showDelete`, `widget`, `section` = `MainUiState.placeSection`) feeds `PlaceEditor(state, actions)`.
@@ -149,11 +156,12 @@ Static analysis is detekt 1.23.8 with `buildUponDefaultConfig` and the project o
 All dependency and plugin versions live in `gradle/libs.versions.toml`; build files use `libs.*` and `alias(libs.plugins.*)`. Bump versions there.
 
 ```sh
-./gradlew testGithubDebugUnitTest testPlayDebugUnitTest   # all :app tests, both flavors (107 tests per flavor)
-./gradlew :shared:testAndroidHostTest :sharedUi:testAndroidHostTest   # pure tests of the KMP modules (34 + 3)
+./gradlew testGithubDebugUnitTest testPlayDebugUnitTest   # all :app tests, both flavors (131 tests per flavor)
+./gradlew :shared:testAndroidHostTest :sharedUi:testAndroidHostTest   # pure tests of the KMP modules (59 + 3)
 ./gradlew lintGithubRelease                                 # must stay at 0 errors
 ./gradlew :shared:lint :sharedUi:lint                      # lint of the KMP modules' main sources, must stay at 0 errors
 ./gradlew detekt                                            # static analysis, must pass (config/detekt/detekt.yml)
+./gradlew assembleGithubDebug -Pproto                       # debug build as app.svitlograf.proto, installs next to the real app
 ./gradlew assembleGithubRelease                             # signed APK for GitHub/updates (~2.8 MB)
 ./gradlew bundlePlayRelease                                 # AAB for Google Play
 ```
@@ -281,6 +289,7 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 - Never put the same class or file facade in two modules: moved files keep their packages (`app.svitlograf.*`), so a leftover copy in `:app` clashes with the one in `:shared`/`:sharedUi`. Move with `git mv`.
 - Kotlin/Native Apple targets only build on macOS; `kotlin.native.ignoreDisabledTargets=true` keeps Linux CI (JDK 25) green. Keep Ktor and kotlinx-io out of the project: Apple networking is `UrlSessionFeedFetcher`.
 - `:sharedUi` previews show a same-size placeholder instead of the Glance widget (`LocalWidgetPreview` default); only `:app`'s own previews render the widget.
+- `WebView` JavaScript is enabled only in `ChannelMapClient.enableJavaScript` (`@SuppressLint("SetJavaScriptEnabled")`: the map is a fixed, trusted page); the client lets only svitlobot.in.ua load.
 - Keep the `play` flavor free of `REQUEST_INSTALL_PACKAGES`, `USE_EXACT_ALARM` and the direct battery request; Play policy rejects them for this kind of app.
 - Schedule edge cases already covered by `RegressionTest`: no schedule published for today, switching back to a group (no false "new schedule"), DST night countdown, emergency mode.
 - The data source is a third-party repo. If its JSON format changes, `FeedParser` and `sample.json` need updating; the app must never crash on bad input (it keeps the last good cache).
@@ -309,3 +318,5 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 | 1.1.3 | 5 | Code-review fixes: false "new schedule", DST countdown, no-schedule text |
 | 1.2.0 | 6 | Layouts for any widget size, app language kept in background |
 | 1.2.1 | 7 | Android optimizations: R8 shrinking (~3x smaller APK), lazy timeline bitmaps, faster parser, reliability fixes |
+| 1.2.2 | 8 | Power hours per day in the interval lines, interval lines kept on tall widgets, per-size layouts on Android 12+ (Samsung clipping) |
+| 1.3.0 | 9 | Actual power state from a SvitloBot channel (map picker, link, share from Telegram), shown next to the schedule on the widget |

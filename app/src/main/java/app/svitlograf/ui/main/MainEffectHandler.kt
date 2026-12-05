@@ -12,6 +12,7 @@ class MainEffectHandler(private val activity: Activity) {
     fun handle(effect: MainEffect) {
         when (effect) {
             MainEffect.UpToDate -> showToast(R.string.up_to_date)
+            MainEffect.BadChannelLink -> showToast(R.string.sb_bad_link, longDuration = true)
             MainEffect.AskInstallPermission -> {
                 showToast(R.string.update_allow, longDuration = true)
                 ApkInstaller.openInstallPermission(activity)

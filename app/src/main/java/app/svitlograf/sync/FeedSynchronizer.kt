@@ -7,16 +7,23 @@ import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.widget.WidgetUpdater
 import kotlinx.coroutines.runBlocking
 
-/** Fetches the feed, announces what changed, and refreshes widgets and alarms. */
+/**
+ * Fetches the feed, announces what changed, checks the SvitloBot channels, and refreshes widgets
+ * and alarms.
+ */
 object FeedSynchronizer {
     /** Runs on the sync worker's thread; returns once the widgets are updated too. */
     fun sync(ctx: Context): Boolean {
-        val fetcher = HttpFeedFetcher(PreferenceStorage(ctx), FeedStorage(ctx))
-        val result = runBlocking { fetcher.fetch() }
+        val prefs = PreferenceStorage(ctx)
+        val feedStorage = FeedStorage(ctx)
+        val result = runBlocking { HttpFeedFetcher(prefs, feedStorage).fetch() }
 
         if (result is FeedFetcher.Result.Updated) ChangeAnnouncer(ctx, result.feed).announce()
 
-        runBlocking { WidgetUpdater.updateAllNow(ctx) }
+        runBlocking {
+            ChannelChecker(prefs, feedStorage, HttpChannelFetcher()).checkAll()
+            WidgetUpdater.updateAllNow(ctx)
+        }
         AlarmScheduler.reschedule(ctx)
 
         return result !is FeedFetcher.Result.Failed

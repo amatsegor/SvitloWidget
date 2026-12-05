@@ -1,7 +1,9 @@
 package app.svitlograf.ui.preview
 
 import app.svitlograf.localization.AppLanguage
+import app.svitlograf.model.ChannelState
 import app.svitlograf.model.DaySlots
+import app.svitlograf.model.GroupMatch
 import app.svitlograf.model.Place
 import app.svitlograf.model.Region
 import app.svitlograf.model.Release
@@ -10,6 +12,7 @@ import app.svitlograf.schedule.ScheduleFormatter
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.atTime
 import kotlinx.datetime.plus
 
 /** Realistic domain data shared by the @Previews: Odesa addresses seen on 1 Nov 2025, 14:26. */
@@ -17,6 +20,10 @@ object PreviewFakes {
     const val APP_VERSION = "1.2.1"
 
     const val FETCH_ERROR = "Unable to resolve host \"svitlograf.app\""
+
+    /** A SvitloBot channel as its link names it, and the title the channel shows. */
+    const val CHANNEL = "svitlobot_DesantniyBylv"
+    const val CHANNEL_TITLE = "СвітлоБот ⚡ Desantniy_Bulvar"
 
     /** The reminder lead time picked, minutes: the app's default. */
     const val REMINDER_MINUTES = 15
@@ -75,6 +82,22 @@ object PreviewFakes {
     val unnamedPlace = Place(id = 1, name = "", region = "odeska-oblast", group = "2.1")
 
     val homePlace = Place(id = 1, name = "Дім", region = "odeska-oblast", group = "2.1")
+
+    /** [homePlace] with a SvitloBot channel attached. */
+    val channelPlace = homePlace.copy(channel = CHANNEL)
+
+    /** The home address's channel, read at [now]: power on since 12:01, on Odesa group 2.1. */
+    val channelState = ChannelState(
+        name = CHANNEL,
+        title = CHANNEL_TITLE,
+        checkedAt = fetchedAtMillis,
+        on = true,
+        since = now.date.atTime(hour = 12, minute = 1),
+        region = "odeska-oblast",
+        group = "2.1",
+        candidates = listOf(GroupMatch(region = "odeska-oblast", group = "2.1")),
+        error = null,
+    )
 
     val workPlace = Place(id = 2, name = "Робота", region = "odeska-oblast", group = "1.1")
 

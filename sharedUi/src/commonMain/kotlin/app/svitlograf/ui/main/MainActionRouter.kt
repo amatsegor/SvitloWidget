@@ -15,6 +15,10 @@ class MainActionRouter(
     override fun setGroup(group: String?) = viewModel.setGroup(group)
     override fun addWidget() = host.pinWidget(viewModel.state.value.place.id)
     override fun deletePlace(placeId: Int) = viewModel.deletePlace(placeId)
+    override fun attachChannel(text: String) = viewModel.attachChannel(text)
+    override fun checkChannel(text: String) = viewModel.checkChannel(text)
+    override fun pickChannelOnMap() = host.openMap()
+    override fun removeChannel() = viewModel.removeChannel()
 
     override fun setNotifyChanges(enabled: Boolean) = viewModel.setNotifyChanges(enabled)
     override fun setNotifyBefore(enabled: Boolean) = viewModel.setNotifyBefore(enabled)

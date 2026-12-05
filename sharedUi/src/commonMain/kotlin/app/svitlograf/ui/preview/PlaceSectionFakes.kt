@@ -8,11 +8,12 @@ object PlaceSectionFakes {
     val actions = object : PlaceSectionActions {}
 
     val configured = PlaceSectionState(
-        place = PreviewFakes.homePlace,
+        place = PreviewFakes.channelPlace,
         showPlaceName = true,
         regions = PreviewFakes.regions,
         region = PreviewFakes.region,
         hasFeed = true,
+        channel = ChannelSectionFakes.onSameGroup,
     )
 
     /** Before the first fetch: a new address, no regions to pick from. */
@@ -22,5 +23,6 @@ object PlaceSectionFakes {
         regions = emptyList(),
         region = null,
         hasFeed = false,
+        channel = ChannelSectionFakes.notSet,
     )
 }

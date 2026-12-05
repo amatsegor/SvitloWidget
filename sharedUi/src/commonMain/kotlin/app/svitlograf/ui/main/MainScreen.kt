@@ -49,6 +49,10 @@ fun MainScreen(host: MainHost) {
         viewModel.effects.collect { effect -> host.handle(effect) }
     }
 
+    LaunchedEffect(viewModel, host) {
+        host.channelLinks.collect(viewModel::attachChannel)
+    }
+
     LifecycleResumeEffect(viewModel) {
         viewModel.onResume()
         onPauseOrDispose { }
@@ -125,23 +129,23 @@ private fun MainScreenContent(state: MainUiState, actions: MainActions) {
     }
 }
 
-@Preview(name = "Light", heightDp = 1800)
+@Preview(name = "Light", heightDp = 2100)
 @Preview(name = "Light Fold", device = FOLDABLE)
-@Preview(name = "Dark", heightDp = 1800, uiMode = UI_MODE_NIGHT_YES)
+@Preview(name = "Dark", heightDp = 2100, uiMode = UI_MODE_NIGHT_YES)
 @Composable
 private fun MainScreenSinglePlacePreview() = SvitlografTheme {
     MainScreenContent(MainScreenFakes.singlePlace, MainScreenFakes.actions)
 }
 
-@Preview(name = "Light", heightDp = 1800)
-@Preview(name = "Dark", heightDp = 1800, uiMode = UI_MODE_NIGHT_YES)
+@Preview(name = "Light", heightDp = 2100)
+@Preview(name = "Dark", heightDp = 2100, uiMode = UI_MODE_NIGHT_YES)
 @Composable
 private fun MainScreenManyPlacesPreview() = SvitlografTheme {
     MainScreenContent(MainScreenFakes.manyPlaces, MainScreenFakes.actions)
 }
 
-@Preview(name = "Light", heightDp = 2000)
-@Preview(name = "Dark", heightDp = 2000, uiMode = UI_MODE_NIGHT_YES)
+@Preview(name = "Light", heightDp = 2300)
+@Preview(name = "Dark", heightDp = 2300, uiMode = UI_MODE_NIGHT_YES)
 @Composable
 private fun MainScreenUpdateAndPermissionsPreview() = SvitlografTheme {
     MainScreenContent(MainScreenFakes.updateAndPermissions, MainScreenFakes.actions)

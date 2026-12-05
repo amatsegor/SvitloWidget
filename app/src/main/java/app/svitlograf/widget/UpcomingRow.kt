@@ -8,7 +8,6 @@ import app.svitlograf.model.Interval
 import app.svitlograf.model.PowerSnapshot
 import app.svitlograf.schedule.ScheduleCalculator
 import app.svitlograf.schedule.ScheduleFormatter
-import java.util.concurrent.TimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 
@@ -57,7 +56,8 @@ class UpcomingRow(val day: String, val time: String, val duration: String, val o
             val start = ScheduleFormatter.time(outage.start, day)
             val end = ScheduleFormatter.time(outage.end, day)
             val time = "$start–$end"
-            val duration = duration(ctx, ScheduleCalculator.millisBetween(outage.start, outage.end))
+            val millis = ScheduleCalculator.millisBetween(outage.start, outage.end)
+            val duration = WidgetTexts.duration(ctx, millis)
             return UpcomingRow(ctx.getString(label), time, duration, outage = true)
         }
 
@@ -75,19 +75,6 @@ class UpcomingRow(val day: String, val time: String, val duration: String, val o
 
         private fun note(ctx: Context, @StringRes day: Int, @StringRes text: Int) =
             UpcomingRow(ctx.getString(day), ctx.getString(text), duration = "", outage = false)
-
-        /** "2 h", "30 min" or "2 h 30 min". */
-        private fun duration(ctx: Context, millis: Long): String {
-            val minutes = TimeUnit.MILLISECONDS.toMinutes(millis)
-            val hours = TimeUnit.MILLISECONDS.toHours(millis)
-            val restMinutes = minutes - TimeUnit.HOURS.toMinutes(hours)
-
-            return when {
-                restMinutes == 0L -> ctx.getString(R.string.dur_h, hours)
-                hours == 0L -> ctx.getString(R.string.dur_m, minutes)
-                else -> ctx.getString(R.string.dur_hm, hours, restMinutes)
-            }
-        }
     }
 
     /** Only outages show the dot; notes keep its space, so the columns line up. */

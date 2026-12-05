@@ -1,12 +1,14 @@
 package app.svitlograf.ui.preview
 
 import app.svitlograf.localization.AppLanguage
+import app.svitlograf.model.ChannelState
 import app.svitlograf.model.Region
 import app.svitlograf.ui.preview.PreviewFakes.day
 import app.svitlograf.ui.preview.PreviewFakes.now
 import app.svitlograf.ui.preview.PreviewFakes.tomorrow
 import app.svitlograf.widget.WidgetData
 import java.util.concurrent.TimeUnit
+import kotlinx.datetime.atTime
 
 /** What the widget previews render: a home address with today's and tomorrow's outages. */
 object WidgetDataFakes {
@@ -24,6 +26,26 @@ object WidgetDataFakes {
     )
 
     val configured = home(region)
+
+    /** [configured] with its channel saying "power on" since 12:01, as scheduled. */
+    val actual = home(region, PreviewFakes.channelState)
+
+    /** [configured] with its channel saying "power off" since 13:50, against the schedule. */
+    val actualMismatch = home(
+        region = region,
+        channel = PreviewFakes.channelState.copy(
+            on = false,
+            since = now.date.atTime(hour = 13, minute = 50),
+        ),
+    )
+
+    /** [configured] with a channel read two hours ago: too old to show as current. */
+    val actualStale = home(
+        region = region,
+        channel = PreviewFakes.channelState.copy(
+            checkedAt = PreviewFakes.fetchedAtMillis - TimeUnit.HOURS.toMillis(2),
+        ),
+    )
 
     /** Off now (12:00–16:00), then four more outages today and tomorrow. */
     val outageNow = home(
@@ -61,16 +83,18 @@ object WidgetDataFakes {
         manyPlaces = false,
         fetchedAt = 0,
         language = AppLanguage.SYSTEM,
+        channel = null,
         now = now,
     )
 
     /** The home address in [region], fetched [FETCHED_MINUTES_AGO] minutes ago. */
-    private fun home(region: Region) = WidgetData(
+    private fun home(region: Region, channel: ChannelState? = null) = WidgetData(
         place = PreviewFakes.homePlace,
         region = region,
         manyPlaces = false,
         fetchedAt = PreviewFakes.fetchedAtMillis - TimeUnit.MINUTES.toMillis(FETCHED_MINUTES_AGO),
         language = AppLanguage.SYSTEM,
+        channel = channel,
         now = now,
     )
 }

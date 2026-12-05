@@ -47,8 +47,8 @@ fun PlaceEditor(state: PlaceEditorState, actions: PlaceEditorActions) {
     )
 }
 
-@Preview(name = "Light", heightDp = 900)
-@Preview(name = "Dark", heightDp = 900, uiMode = UI_MODE_NIGHT_YES)
+@Preview(name = "Light", heightDp = 1200)
+@Preview(name = "Dark", heightDp = 1200, uiMode = UI_MODE_NIGHT_YES)
 @Composable
 private fun PlaceEditorSinglePlacePreview() = SvitlografTheme {
     Surface {
@@ -58,8 +58,8 @@ private fun PlaceEditorSinglePlacePreview() = SvitlografTheme {
     }
 }
 
-@Preview(name = "Light", heightDp = 900)
-@Preview(name = "Dark", heightDp = 900, uiMode = UI_MODE_NIGHT_YES)
+@Preview(name = "Light", heightDp = 1200)
+@Preview(name = "Dark", heightDp = 1200, uiMode = UI_MODE_NIGHT_YES)
 @Composable
 private fun PlaceEditorManyPlacesPreview() = SvitlografTheme {
     Surface {

@@ -21,6 +21,8 @@ data class Place(
     val group: String?,
     val notifyChanges: Boolean = true,
     val notifyBefore: Boolean = true,
+    /** Public SvitloBot channel (its t.me name) that shows the actual power state here. */
+    val channel: String? = null,
 ) {
     companion object {
         const val MAX = 6
@@ -35,6 +37,7 @@ data class Place(
             group = json.string("group")?.takeIf { it.isNotEmpty() },
             notifyChanges = json.flag("notifyChanges"),
             notifyBefore = json.flag("notifyBefore"),
+            channel = json.string("channel")?.takeIf { it.isNotEmpty() },
         )
 
         fun listToJson(places: List<Place>): String =
@@ -65,5 +68,6 @@ data class Place(
         put("group", group)
         put("notifyChanges", notifyChanges)
         put("notifyBefore", notifyBefore)
+        put("channel", channel)
     }
 }

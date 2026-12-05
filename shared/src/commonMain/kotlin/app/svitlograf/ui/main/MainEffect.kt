@@ -8,6 +8,9 @@ sealed interface MainEffect {
     /** Installing needs "install unknown apps": explain it, then open that screen. */
     data object AskInstallPermission : MainEffect
 
+    /** The text has no Telegram channel link in it. */
+    data object BadChannelLink : MainEffect
+
     data class UpdateFailed(val reason: String) : MainEffect
 
     data class Install(val apkPath: String) : MainEffect

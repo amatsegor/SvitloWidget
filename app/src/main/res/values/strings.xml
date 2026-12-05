@@ -71,4 +71,11 @@
     <string name="next_on_at">Back at %1$s</string>
     <string name="next_off_at_tomorrow">Off tomorrow at %1$s</string>
     <string name="next_on_at_tomorrow">Back tomorrow at %1$s</string>
+    <string name="with_power_total">%1$s · power %2$s</string>
+
+    <!-- SvitloBot -->
+    <string name="sb_bad_link">This doesn\'t look like a Telegram channel link</string>
+    <string name="fact_on">· actual: on %1$s</string>
+    <string name="fact_off">· actual: off %1$s</string>
+    <string name="fact_unknown">· actual: ?</string>
 </resources>

@@ -123,6 +123,11 @@ class WidgetColors(private val palette: Map<Int, WidgetColor>) {
 
     /** The time in an upcoming outages row: an outage's stands out, a note's doesn't. */
     fun upcomingTime(outage: Boolean): WidgetColor = if (outage) onSurface else onSurfaceVariant
+
+    /**
+     * The actual state next to the status: the error colour when it disagrees with the schedule.
+     */
+    fun fact(mismatch: Boolean): WidgetColor = if (mismatch) error else onSurfaceVariant
 }
 
 /** The [WidgetColors] of the widget being composed; `WidgetTheme` provides it. */

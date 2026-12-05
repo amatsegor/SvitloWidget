@@ -5,7 +5,8 @@ import app.svitlograf.widget.timeline.TimelinePainter
 /**
  * Picks what fits into the widget. Launchers only offer whole grid cells, so instead of fixed
  * tiers:
- * - tall: the upcoming outages as a list, and thicker bars with whatever is left;
+ * - tall: the upcoming outages as a list under the interval texts while they fit (tomorrow's
+ *   goes first), and thicker bars with whatever is left;
  * - medium: parts are dropped one by one — tomorrow's interval text, the hour scale, the tomorrow
  *   bar, the bar labels and finally today's interval text;
  * - short: the timeline goes, then the countdown pill (the next switch moves under the status);
@@ -51,10 +52,7 @@ object WidgetLayoutPlanner {
     private const val LIST_BARS = 2
     /** How many interval texts there are with only today's shown. */
     private const val TODAY_TEXT_COUNT = 1
-    /**
-     * The list replaces the interval texts only when it shows at least this many outages (or all
-     * of them).
-     */
+    /** The list is shown only when it shows at least this many outages (or all of them). */
     private const val MIN_LIST_ROWS = 2
 
     private val withoutTimeline = WidgetLayout(
@@ -75,21 +73,41 @@ object WidgetLayoutPlanner {
     ): WidgetLayout = when {
         room < TimelinePainter.heightDp(showTomorrow = false, showHourScale = false) ->
             withoutTimeline
-        else -> listLayout(room, heights, content.upcomingCount)
+        else -> listLayout(room, heights, content)
             ?: barsLayout(room, heights, content.intervalLines)
     }
 
-    /** Both bars with the upcoming outages under them, or null if too few of them fit. */
-    private fun listLayout(room: Float, heights: Heights, upcomingCount: Int): WidgetLayout? {
+    /**
+     * Both bars with the upcoming outages under them, or null if too few of them fit. The interval
+     * texts stay above the list while there is room: all of them, then today's only, then none.
+     */
+    private fun listLayout(room: Float, heights: Heights, content: WidgetContent): WidgetLayout? {
+        val all = content.intervalLines.size
+
+        return listOf(all, minOf(all, TODAY_TEXT_COUNT), 0)
+            .distinct()
+            .firstNotNullOfOrNull { shown -> listWithIntervals(room, heights, content, shown) }
+    }
+
+    private fun listWithIntervals(
+        room: Float,
+        heights: Heights,
+        content: WidgetContent,
+        intervalTexts: Int,
+    ): WidgetLayout? {
+        val upcomingCount = content.upcomingCount
         val listSpace = room -
             TimelinePainter.heightDp(showTomorrow = true, showHourScale = true) -
+            heights.intervalTexts(content.intervalLines, intervalTexts) -
             LIST_MARGINS -
             heights.listTitle
         val listRows = minOf(upcomingCount, (listSpace / heights.listRow).toInt().coerceAtLeast(0))
         val fits = upcomingCount > 0 && listRows >= minOf(upcomingCount, MIN_LIST_ROWS)
 
         return if (fits) {
-            spreadSpareSpace(listSpace - listRows * heights.listRow, listRows, heights)
+            val spare = listSpace - listRows * heights.listRow
+
+            spreadSpareSpace(spare, listRows, intervalTexts, heights)
         } else {
             null
         }
@@ -98,7 +116,12 @@ object WidgetLayoutPlanner {
     /**
      * Space left after the list goes, in turn, to thicker bars, roomier rows and a bigger status.
      */
-    private fun spreadSpareSpace(spare: Float, listRows: Int, heights: Heights): WidgetLayout {
+    private fun spreadSpareSpace(
+        spare: Float,
+        listRows: Int,
+        intervalTexts: Int,
+        heights: Heights,
+    ): WidgetLayout {
         val bar = (TimelinePainter.BAR_HEIGHT_DP + spare / LIST_BARS).coerceAtMost(MAX_BAR)
         val afterBars = spare - (bar - TimelinePainter.BAR_HEIGHT_DP) * LIST_BARS
         val rowExtra = (afterBars / listRows).coerceIn(0f, MAX_ROW_EXTRA)
@@ -108,7 +131,7 @@ object WidgetLayoutPlanner {
             showTomorrow = true,
             showBarLabels = true,
             showHourScale = true,
-            intervalTextCount = 0,
+            intervalTextCount = intervalTexts,
             upcomingRowCount = listRows,
             barHeightDp = bar,
             extraRowPaddingDp = rowExtra,

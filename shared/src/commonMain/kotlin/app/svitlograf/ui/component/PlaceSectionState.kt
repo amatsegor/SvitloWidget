@@ -13,4 +13,6 @@ data class PlaceSectionState(
     /** The place's region, or null if it has none or the feed lacks it. */
     val region: Region?,
     val hasFeed: Boolean,
+    /** The place's SvitloBot channel segment. */
+    val channel: ChannelSectionState,
 )
