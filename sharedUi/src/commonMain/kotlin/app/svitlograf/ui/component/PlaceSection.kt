@@ -27,7 +27,10 @@ import app.svitlograf.ui.theme.SegTop
 import app.svitlograf.ui.theme.SvitlografTheme
 import org.jetbrains.compose.resources.stringResource
 
-/** The settings of the selected place: name, region, group and its two notification switches. */
+/**
+ * The settings of the selected place: name, region, group, its SvitloBot channel and its two
+ * notification switches.
+ */
 @Composable
 fun PlaceSection(
     state: PlaceSectionState,
@@ -63,6 +66,18 @@ fun PlaceSection(
             state.region?.sortedGroups.orEmpty(),
             place.group,
             actions::setGroup
+        )
+    }
+
+    Spacer(Modifier.height(2.dp))
+
+    SegCard(shape = SegMid) {
+        ChannelSection(
+            state = state.channel,
+            onAttach = actions::attachChannel,
+            onCheck = actions::checkChannel,
+            onPickOnMap = actions::pickChannelOnMap,
+            onRemove = actions::removeChannel,
         )
     }
 

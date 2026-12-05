@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import app.svitlograf.localization.AppLanguage
 import app.svitlograf.localization.LanguageManager
+import app.svitlograf.model.ChannelState
 import app.svitlograf.model.DaySlots
 import app.svitlograf.model.Place
 import app.svitlograf.model.Region
@@ -35,6 +36,8 @@ class WidgetData(
      * context's own.
      */
     val language: AppLanguage,
+    /** The address's SvitloBot channel state; null without one. */
+    val channel: ChannelState?,
     val now: LocalDateTime = ScheduleCalculator.now(),
     /** [SystemClock.elapsedRealtime] at [now]; the countdown chronometer runs on it. */
     val elapsedNow: Long = SystemClock.elapsedRealtime(),
@@ -52,6 +55,7 @@ class WidgetData(
             manyPlaces = preview.manyPlaces,
             fetchedAt = preview.fetchedAt,
             language = preview.language,
+            channel = preview.channel,
             now = preview.now,
         )
 
@@ -67,6 +71,7 @@ class WidgetData(
             manyPlaces = prefs.places.size > 1,
             fetchedAt = prefs.fetchedAt,
             language = language,
+            channel = place?.channel?.let(prefs::channelState),
             now = now,
         )
 
@@ -107,6 +112,7 @@ class WidgetData(
                 manyPlaces = false,
                 fetchedAt = ScheduleCalculator.epochMillis(now),
                 language = language,
+                channel = null,
                 now = now,
                 demo = true,
             )

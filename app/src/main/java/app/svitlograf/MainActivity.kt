@@ -27,15 +27,20 @@ import app.svitlograf.notification.Notifier
 import app.svitlograf.storage.FeedStorage
 import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.sync.SyncScheduler
+import app.svitlograf.ui.channelmap.ChannelMapScreen
+import app.svitlograf.ui.component.ChannelMap
 import app.svitlograf.ui.component.LocalWidgetPreview
 import app.svitlograf.ui.component.WidgetPreview
 import app.svitlograf.ui.main.AndroidMainHost
 import app.svitlograf.ui.main.MainScreen
+import app.svitlograf.ui.navigation.ChannelMapDestination
+import app.svitlograf.ui.navigation.ChannelMapNavigator
 import app.svitlograf.ui.navigation.MainDestination
 import app.svitlograf.ui.theme.SvitlografTheme
 import app.svitlograf.widget.WidgetData
 import app.svitlograf.widget.WidgetPreviewPublisher
 import app.svitlograf.widget.WidgetUpdater
+import kotlinx.coroutines.channels.Channel
 
 /**
  * The app's Compose host (settings screen). The widget address picker is [WidgetConfigActivity].
@@ -60,9 +65,9 @@ class MainActivity : AppCompatActivity() {
         if (FeedStorage(this).load() == null) SyncScheduler.now(this)
         WidgetPreviewPublisher.refresh(this)
 
-        // A recreation reuses the last delivered intent; its address must not override the user's
-        // later choice.
-        if (savedInstanceState == null) selectPlaceFromIntent(intent)
+        // A recreation reuses the last delivered intent; neither its address nor its shared link
+        // may be applied again.
+        if (savedInstanceState == null) handleIntent(intent)
 
         setContent {
             SvitlografTheme {
@@ -75,6 +80,9 @@ class MainActivity : AppCompatActivity() {
                     },
                 ) {
                     val backStack = rememberNavBackStack(MainDestination)
+                    val mapNavigator = remember(backStack) {
+                        ChannelMapNavigator(backStack, channelLinks)
+                    }
 
                     NavDisplay(
                         backStack = backStack,
@@ -84,7 +92,14 @@ class MainActivity : AppCompatActivity() {
                         ),
                         entryProvider = entryProvider {
                             entry<MainDestination> {
-                                MainScreen(remember { AndroidMainHost(this@MainActivity) })
+                                MainScreen(
+                                    remember { AndroidMainHost(this@MainActivity, mapNavigator) },
+                                )
+                            }
+                            entry<ChannelMapDestination> {
+                                ChannelMapScreen(onBack = mapNavigator::close) { modifier ->
+                                    ChannelMap(onChannel = mapNavigator::pick, modifier = modifier)
+                                }
                             }
                         },
                     )
@@ -96,7 +111,7 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        selectPlaceFromIntent(intent)
+        handleIntent(intent)
     }
 
     override fun onResume() {
@@ -129,6 +144,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private lateinit var locales: LocaleList
+
+    /** Channel links for the settings: shared to the app or picked on the map. */
+    private val channelLinks = Channel<String>(Channel.UNLIMITED)
+
+    private fun handleIntent(intent: Intent) {
+        if (intent.action == Intent.ACTION_SEND) {
+            // A channel link shared from Telegram, for the selected address.
+            channelLinks.trySend(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
+        } else {
+            selectPlaceFromIntent(intent)
+        }
+    }
 
     private fun selectPlaceFromIntent(intent: Intent?) {
         val placeId = intent?.getIntExtra(EXTRA_PLACE, -1) ?: -1

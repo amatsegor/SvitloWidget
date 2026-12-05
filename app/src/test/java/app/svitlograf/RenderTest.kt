@@ -11,11 +11,14 @@ import android.view.View
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import app.svitlograf.localization.LanguageManager
+import app.svitlograf.model.ChannelState
 import app.svitlograf.model.DaySlots
+import app.svitlograf.model.GroupMatch
 import app.svitlograf.model.Place
 import app.svitlograf.model.Region
 import app.svitlograf.model.Release
 import app.svitlograf.schedule.FeedParser
+import app.svitlograf.schedule.ScheduleCalculator
 import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.ui.UiClock
 import app.svitlograf.widget.WidgetData
@@ -139,6 +142,38 @@ class RenderTest {
 
     @Test
     @Config(qualifiers = "uk-w411dp-h891dp-notnight-xxhdpi")
+    fun appChannelUk() {
+        attachChannel()
+
+        app("app_channel_uk")
+    }
+
+    @Test
+    @Config(qualifiers = "uk-w411dp-h891dp-notnight-xxhdpi", fontScale = 1.3f)
+    fun appChannelUkLargeFont() {
+        attachChannel()
+
+        app("app_channel_uk_font13")
+    }
+
+    @Test
+    @Config(qualifiers = "en-w411dp-h891dp-notnight-xxhdpi")
+    fun appChannelEn() {
+        attachChannel()
+
+        app("app_channel_en")
+    }
+
+    @Test
+    @Config(qualifiers = "en-w411dp-h891dp-notnight-xxhdpi", fontScale = 1.3f)
+    fun appChannelEnLargeFont() {
+        attachChannel()
+
+        app("app_channel_en_font13")
+    }
+
+    @Test
+    @Config(qualifiers = "uk-w411dp-h891dp-notnight-xxhdpi")
     fun appUpdateUk() {
         PreferenceStorage(ctx).availableUpdate = Release(
             versionCode = 99,
@@ -178,6 +213,27 @@ class RenderTest {
     private val json = javaClass.getResource("/sample.json")!!.readText()
     private val feed = FeedParser.parse(json)
     private val odesa = feed.region("odeska-oblast")!!
+
+    /** The address follows a channel that read fine: the segment shows Remove next to Check. */
+    private fun attachChannel() {
+        val prefs = PreferenceStorage(ctx)
+        val name = "svitlobot_DesantniyBylv"
+
+        prefs.updatePlace(prefs.places.first().copy(channel = name))
+        prefs.setChannelState(
+            ChannelState(
+                name = name,
+                title = "СвітлоБот ⚡ Desantniy_Bulvar",
+                checkedAt = System.currentTimeMillis(),
+                on = true,
+                since = LocalDateTime(2026, 11, 4, 12, 40),
+                region = "odeska-oblast",
+                group = "2.1",
+                candidates = listOf(GroupMatch("odeska-oblast", "2.1")),
+                error = null,
+            ),
+        )
+    }
 
     private fun save(view: View, widthPx: Int, heightPx: Int, name: String, wallpaper: Int) {
         view.measure(
@@ -278,6 +334,7 @@ class RenderTest {
             group = null,
             dark = dark,
         )
+        actualState(prefix, dark)
         widget(
             "${prefix}_7_emergency",
             LocalDateTime(2026, 11, 4, 12, 0),
@@ -292,6 +349,46 @@ class RenderTest {
             ),
             group = "2.1",
             dark = dark,
+        )
+    }
+
+    /** The channel agrees with the schedule (on) and then contradicts it (off since 13:05). */
+    private fun actualState(prefix: String, dark: Boolean) {
+        val now = LocalDateTime(2026, 11, 4, 13, 22)
+        val place = Place(id = 1, name = "", region = "odeska-oblast", group = "2.1")
+            .copy(channel = "svitlobot_x")
+        val state = ChannelState(
+            name = "svitlobot_x",
+            title = "СвітлоБот",
+            checkedAt = ScheduleCalculator.epochMillis(now) - 5 * 60_000L,
+            on = true,
+            since = LocalDateTime(2026, 11, 4, 12, 40),
+            region = "odeska-oblast",
+            group = "2.1",
+            candidates = listOf(GroupMatch("odeska-oblast", "2.1")),
+            error = null,
+        )
+
+        PreferenceStorage(ctx).setChannelState(state)
+        widget(
+            "${prefix}_10_actual",
+            now,
+            widthDp = 360,
+            heightDp = 215,
+            dark = dark,
+            place = place,
+        )
+
+        PreferenceStorage(ctx).setChannelState(
+            state.copy(on = false, since = LocalDateTime(2026, 11, 4, 13, 5)),
+        )
+        widget(
+            "${prefix}_11_actual_mismatch",
+            now,
+            widthDp = 360,
+            heightDp = 260,
+            dark = dark,
+            place = place,
         )
     }
 

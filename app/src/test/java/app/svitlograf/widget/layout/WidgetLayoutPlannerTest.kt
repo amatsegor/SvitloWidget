@@ -17,6 +17,7 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.plus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -75,7 +76,8 @@ class WidgetLayoutPlannerTest {
         val tall = shown(withTomorrow(odesa), heightDp = 420)
 
         assertTrue("list rows: ${tall.listRows}", tall.listRows >= 3)
-        assertEquals(0, tall.lines)
+        // The interval lines stay above the list when there's room.
+        assertTrue("lines: ${tall.lines}", tall.lines >= 1)
 
         // Whatever is left after the list makes the bars thicker, not blank space.
         val huge = WidgetLayoutPlanner.choose(
@@ -90,6 +92,15 @@ class WidgetLayoutPlannerTest {
         assertEquals(4, huge.upcomingRowCount)
         assertEquals(26f, huge.barHeightDp)
         assertTrue(huge.largeStatus)
+    }
+
+    @Test fun powerTotalFollowsTheIntervals() {
+        for (heightDp in listOf(205, 460)) {
+            val intervals = WidgetState.create(ctx, data(odesa), widthDp = 340, heightDp).intervals
+
+            assertNotNull("h=$heightDp: $intervals", intervals)
+            assertTrue("h=$heightDp: $intervals", intervals!!.endsWith(" · світло 13 год"))
+        }
     }
 
     @Test fun shortWidgetDropsTimelineThenPill() {

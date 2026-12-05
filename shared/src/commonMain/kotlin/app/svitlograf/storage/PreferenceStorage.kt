@@ -1,5 +1,6 @@
 package app.svitlograf.storage
 
+import app.svitlograf.model.ChannelState
 import app.svitlograf.model.Feed
 import app.svitlograf.model.Place
 import com.russhwolf.settings.ObservableSettings
@@ -44,6 +45,7 @@ class PreferenceStorage(
         private const val UPDATE_AVAILABLE = "update_available"
         private const val UPDATE_NOTIFIED = "update_notified"
         private const val WIDGET_PREFIX = "widget_"
+        private const val CHANNEL_PREFIX = "sb_"
 
         private const val FIRST_PLACE_ID = 1
 
@@ -236,6 +238,13 @@ class PreferenceStorage(
         settings.putString(seenKey(region, group), json.toString())
     }
 
+    /** What the last check of the SvitloBot channel [name] found; null before the first one. */
+    fun channelState(name: String): ChannelState? =
+        ChannelState.fromJson(settings.getStringOrNull(channelKey(name)))
+
+    fun setChannelState(state: ChannelState) =
+        settings.putString(channelKey(state.name), state.toJson())
+
     /**
      * Calls [onChange] when background sync or an update check changes what the screen shows (the
      * fetch time, the last error, the available update). Keep the returned listeners: the
@@ -250,6 +259,8 @@ class PreferenceStorage(
     private fun widgetKey(widgetId: Int) = "$WIDGET_PREFIX$widgetId"
 
     private fun widgetKeys() = settings.keys.filter { it.startsWith(WIDGET_PREFIX) }
+
+    private fun channelKey(name: String) = "$CHANNEL_PREFIX$name"
 
     private fun seenKey(region: String, group: String) = "seen_${region}_$group"
 

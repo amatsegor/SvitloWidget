@@ -71,4 +71,11 @@
     <string name="next_on_at">Увімкнуть о %1$s</string>
     <string name="next_off_at_tomorrow">Вимкнуть завтра о %1$s</string>
     <string name="next_on_at_tomorrow">Увімкнуть завтра о %1$s</string>
+    <string name="with_power_total">%1$s · світло %2$s</string>
+
+    <!-- SvitloBot -->
+    <string name="sb_bad_link">Це не схоже на посилання на канал Telegram</string>
+    <string name="fact_on">· факт: є %1$s</string>
+    <string name="fact_off">· факт: нема %1$s</string>
+    <string name="fact_unknown">· факт: ?</string>
 </resources>

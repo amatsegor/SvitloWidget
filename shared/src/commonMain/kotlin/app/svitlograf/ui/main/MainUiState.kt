@@ -4,6 +4,7 @@ import app.svitlograf.localization.AppLanguage
 import app.svitlograf.model.Place
 import app.svitlograf.model.Region
 import app.svitlograf.model.Release
+import app.svitlograf.ui.component.ChannelSectionState
 import app.svitlograf.ui.component.PlaceEditorState
 import app.svitlograf.ui.component.PlaceSectionState
 import app.svitlograf.ui.component.WidgetPreviewState
@@ -45,6 +46,10 @@ data class MainUiState(
     val fetchedAt: String? = null,
     val lastError: String? = null,
 
+    // SvitloBot
+    /** The selected address's SvitloBot channel segment. */
+    val channel: ChannelSectionState = ChannelSectionState.NONE,
+
     // Widget preview
     /** The selected address's widget as the home screen shows it; replaced on every refresh. */
     val widget: WidgetPreviewState = WidgetPreviewState(
@@ -53,6 +58,7 @@ data class MainUiState(
         manyPlaces = false,
         fetchedAt = 0,
         language = AppLanguage.SYSTEM,
+        channel = null,
     ),
 ) {
     /** The user follows several addresses. */
@@ -70,6 +76,7 @@ data class MainUiState(
             regions = regions,
             region = region,
             hasFeed = hasFeed,
+            channel = channel,
         )
 
     /** The addresses, the selected one's widget and its settings. */

@@ -11,4 +11,12 @@ interface PlaceSectionActions {
     fun setGroup(group: String?) {}
     fun setNotifyChanges(enabled: Boolean) {}
     fun setNotifyBefore(enabled: Boolean) {}
+
+    /** Attaches the channel in [text] (Done on the link field). */
+    fun attachChannel(text: String) {}
+
+    /** "Check": the channel in [text], or the place's own. */
+    fun checkChannel(text: String) {}
+    fun pickChannelOnMap() {}
+    fun removeChannel() {}
 }

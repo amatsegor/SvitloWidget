@@ -1,10 +1,12 @@
 package app.svitlograf.storage
 
+import app.svitlograf.model.ChannelState
 import app.svitlograf.model.Place
 import com.russhwolf.settings.MapSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.datetime.LocalDate
@@ -32,6 +34,36 @@ class PreferenceStorageTest {
         prefs.updatePlace(place)
 
         assertEquals(place, PreferenceStorage(settings).place(place.id))
+    }
+
+    @Test fun placeKeepsItsChannel() {
+        val prefs = PreferenceStorage(settings)
+        val place = prefs.addPlace(name = "Home").copy(channel = "svitlobot_x")
+
+        prefs.updatePlace(place)
+
+        assertEquals("svitlobot_x", PreferenceStorage(settings).place(place.id)?.channel)
+    }
+
+    @Test fun placeWrittenWithoutAChannelHasNone() {
+        settings.putString(
+            "places",
+            """[{"id":1,"name":"","region":null,"group":null,"notifyChanges":true,""" +
+                """"notifyBefore":true}]""",
+        )
+
+        assertNull(PreferenceStorage(settings).places.single().channel)
+    }
+
+    @Test fun channelStateIsStoredUnderItsName() {
+        val prefs = PreferenceStorage(settings)
+        val state = ChannelState.failed("svitlobot_x", error = "HTTP 404")
+
+        prefs.setChannelState(state)
+
+        assertNotNull(settings.getStringOrNull("sb_svitlobot_x"))
+        assertEquals(state, prefs.channelState("svitlobot_x"))
+        assertNull(prefs.channelState("svitlobot_y"))
     }
 
     @Test fun freshStorageHasOneEmptyPlace() {

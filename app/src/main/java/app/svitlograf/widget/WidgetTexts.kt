@@ -1,13 +1,16 @@
 package app.svitlograf.widget
 
 import android.content.Context
+import androidx.annotation.StringRes
 import app.svitlograf.R
 import app.svitlograf.localization.displayName
+import app.svitlograf.model.ChannelState
 import app.svitlograf.model.DaySlots
 import app.svitlograf.model.Power
 import app.svitlograf.model.PowerSnapshot
 import app.svitlograf.schedule.ScheduleCalculator
 import app.svitlograf.schedule.ScheduleFormatter
+import java.util.concurrent.TimeUnit
 import kotlinx.datetime.LocalDateTime
 
 /** The widget's words: header, next-switch lines and interval texts, in the app's language. */
@@ -17,14 +20,40 @@ class WidgetTexts(
     private val snapshot: PowerSnapshot,
 ) {
     companion object {
+        /** "2 h", "30 min" or "2 h 30 min". */
+        fun duration(ctx: Context, millis: Long): String {
+            val minutes = TimeUnit.MILLISECONDS.toMinutes(millis)
+            val hours = TimeUnit.MILLISECONDS.toHours(millis)
+            val restMinutes = minutes - TimeUnit.HOURS.toMinutes(hours)
+
+            return when {
+                restMinutes == 0L -> ctx.getString(R.string.dur_h, hours)
+                hours == 0L -> ctx.getString(R.string.dur_m, minutes)
+                else -> ctx.getString(R.string.dur_hm, hours, restMinutes)
+            }
+        }
+
         private const val STALE_AFTER_MS = 60 * 60_000L
+        private const val MISMATCH_MARK = "⚠ "
     }
 
-    /** "Today: 03:30–10:30", then the same for tomorrow once its schedule is known. */
+    /**
+     * "Today: 03:30–10:30 · power 13 h", then the same for tomorrow once its schedule is known.
+     * A day without outages has no total.
+     */
     val intervalLines: List<String> = buildList {
-        snapshot.today?.let { add(ctx.getString(R.string.intervals_today, describe(it))) }
-        snapshot.tomorrow?.let { add(ctx.getString(R.string.intervals_tomorrow, describe(it))) }
+        snapshot.today?.let { add(dayLine(R.string.intervals_today, it)) }
+        snapshot.tomorrow?.let { add(dayLine(R.string.intervals_tomorrow, it)) }
     }
+
+    /**
+     * The actual state is fresh and says the opposite of the schedule (power on while it says off
+     * and the other way round); a schedule that isn't known can't be contradicted.
+     */
+    val factMismatch: Boolean
+        get() = factCurrent &&
+            snapshot.power != Power.UNKNOWN &&
+            (snapshot.power == Power.ON) != channel?.on
 
     /** The emergency banner, or null when there's no emergency (or nothing to show it for). */
     val emergencyBanner: String? = if (snapshot.emergency && data.configured) {
@@ -61,6 +90,24 @@ class WidgetTexts(
         return ctx.getString(text)
     }
 
+    /**
+     * "· actual: on 2 h" from the address's channel, marked "⚠ " when [factMismatch]; "· actual: ?"
+     * when the last read is older than an hour or has no power post; null without a channel.
+     */
+    fun fact(): String? {
+        val state = channel ?: return null
+        val on = state.on
+        val since = state.since
+
+        if (!factCurrent || on == null || since == null) return ctx.getString(R.string.fact_unknown)
+
+        val elapsed = ScheduleCalculator.millisBetween(since, data.now).coerceAtLeast(0)
+        val label = if (on) R.string.fact_on else R.string.fact_off
+        val text = ctx.getString(label, duration(ctx, elapsed))
+
+        return if (factMismatch) MISMATCH_MARK + text else text
+    }
+
     /** The countdown pill's label: "Back at 14:30 · in ", or "until 14:30 · " when [short]. */
     fun countdownLabel(next: LocalDateTime, short: Boolean): String {
         val tomorrow = isTomorrow(next)
@@ -88,6 +135,14 @@ class WidgetTexts(
 
     private val stale = System.currentTimeMillis() - data.fetchedAt > STALE_AFTER_MS
 
+    /** The address's channel state; none for an address without a schedule. */
+    private val channel: ChannelState?
+        get() = data.channel.takeIf { data.configured }
+
+    /** The channel's last power post was read within the hour, by the render clock. */
+    private val factCurrent: Boolean
+        get() = channel?.isCurrent(ScheduleCalculator.epochMillis(data.now)) == true
+
     private fun title(): String {
         val place = data.place
         val group = place?.group
@@ -99,6 +154,24 @@ class WidgetTexts(
             group != null -> ctx.getString(R.string.group_fmt, group)
             else -> ctx.getString(R.string.app_name)
         }
+    }
+
+    private fun dayLine(@StringRes label: Int, day: DaySlots): String {
+        val line = ctx.getString(label, describe(day))
+
+        return if (day.off.any { it }) {
+            ctx.getString(R.string.with_power_total, line, powerTotal(day))
+        } else {
+            line
+        }
+    }
+
+    /** The hours with power by the schedule, e.g. "13 h 30 min". */
+    private fun powerTotal(day: DaySlots): String {
+        val slotsWithPower = day.off.count { off -> !off }
+        val minutes = slotsWithPower * DaySlots.SLOT_MINUTES.toLong()
+
+        return duration(ctx, TimeUnit.MINUTES.toMillis(minutes))
     }
 
     /**

@@ -50,6 +50,7 @@ object MainScreenFakes {
         manyPlaces = manyPlaces,
         fetchedAt = PreviewFakes.fetchedAtMillis,
         language = AppLanguage.SYSTEM,
+        channel = null,
         now = PreviewFakes.now,
     )
 }

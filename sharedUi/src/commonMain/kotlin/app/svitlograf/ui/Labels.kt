@@ -1,6 +1,7 @@
 package app.svitlograf.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalLocale
 import app.svitlograf.localization.AppLanguage
 import app.svitlograf.model.Place
 import app.svitlograf.sharedui.resources.Res
@@ -11,6 +12,21 @@ import app.svitlograf.sharedui.resources.lang_en
 import app.svitlograf.sharedui.resources.lang_system
 import app.svitlograf.sharedui.resources.lang_uk
 import app.svitlograf.sharedui.resources.place_default
+import app.svitlograf.sharedui.resources.sb_checking
+import app.svitlograf.sharedui.resources.sb_failed
+import app.svitlograf.sharedui.resources.sb_group_found
+import app.svitlograf.sharedui.resources.sb_group_label
+import app.svitlograf.sharedui.resources.sb_group_many
+import app.svitlograf.sharedui.resources.sb_group_other
+import app.svitlograf.sharedui.resources.sb_group_same
+import app.svitlograf.sharedui.resources.sb_group_unknown
+import app.svitlograf.sharedui.resources.sb_hint
+import app.svitlograf.sharedui.resources.sb_last_error
+import app.svitlograf.sharedui.resources.sb_no_posts
+import app.svitlograf.sharedui.resources.sb_now_off
+import app.svitlograf.sharedui.resources.sb_now_on
+import app.svitlograf.ui.component.ChannelGroup
+import app.svitlograf.ui.component.ChannelStatus
 import app.svitlograf.ui.system.AppPermission
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -36,3 +52,45 @@ val AppPermission.label: StringResource
         AppPermission.EXACT_ALARMS -> Res.string.allow_exact
         AppPermission.BATTERY_EXEMPTION -> Res.string.allow_background
     }
+
+/** What the SvitloBot segment says, one fact per line. */
+@Composable
+fun ChannelStatus.text(): String = when (this) {
+    ChannelStatus.NotSet -> stringResource(Res.string.sb_hint)
+    ChannelStatus.Checking -> stringResource(Res.string.sb_checking)
+    is ChannelStatus.Failed -> stringResource(Res.string.sb_failed, reason)
+    is ChannelStatus.NoPosts -> stringResource(Res.string.sb_no_posts, title)
+    is ChannelStatus.Known -> listOfNotNull(
+        title,
+        lastSwitch?.text(),
+        schedule.text(),
+        lastError?.let { error -> stringResource(Res.string.sb_last_error, error) },
+    ).joinToString("\n")
+}
+
+/** "Region, Group 2.1": the region in the app language. */
+@Composable
+fun ChannelGroup.label(): String {
+    val language = AppLanguage.ofTexts(LocalLocale.current.language).tag
+
+    return stringResource(Res.string.sb_group_label, regionName(language), group)
+}
+
+@Composable
+private fun ChannelStatus.LastSwitch.text(): String {
+    val label = if (on) Res.string.sb_now_on else Res.string.sb_now_off
+
+    return stringResource(label, since)
+}
+
+@Composable
+private fun ChannelStatus.Schedule.text(): String = when (this) {
+    is ChannelStatus.Schedule.Same -> stringResource(Res.string.sb_group_same, group.label())
+    is ChannelStatus.Schedule.Other -> stringResource(Res.string.sb_group_other, group.label())
+    is ChannelStatus.Schedule.Found -> stringResource(Res.string.sb_group_found, group.label())
+    is ChannelStatus.Schedule.Several -> stringResource(
+        Res.string.sb_group_many,
+        groups.map { group -> group.label() }.joinToString(", "),
+    )
+    ChannelStatus.Schedule.Unknown -> stringResource(Res.string.sb_group_unknown)
+}

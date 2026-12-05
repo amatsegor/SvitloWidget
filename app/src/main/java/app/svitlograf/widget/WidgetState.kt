@@ -62,6 +62,7 @@ class WidgetState(
             badge = badge(),
             status = ctx.getString(status()),
             statusSizeSp = if (layout.largeStatus) LARGE_STATUS_SP else STATUS_SP,
+            fact = texts.fact()?.let { text -> FactState(text, texts.factMismatch) },
             subtitle = subtitle(),
             refreshDescription = ctx
                 .getString(R.string.refresh)
