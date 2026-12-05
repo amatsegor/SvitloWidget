@@ -17,8 +17,8 @@ android {
         applicationId = "app.svitlograf"
         minSdk = 26
         targetSdk = 37
-        versionCode = 8
-        versionName = "1.2.2"
+        versionCode = 9
+        versionName = "1.3.0"
     }
 
     buildFeatures { buildConfig = true }
@@ -62,6 +62,13 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
+        // `-Pproto`: a debug build that installs next to the real app, for trying prototypes on a phone.
+        debug {
+            if (project.hasProperty("proto")) {
+                applicationIdSuffix = ".proto"
+                versionNameSuffix = "-proto"
+            }
         }
     }
 
