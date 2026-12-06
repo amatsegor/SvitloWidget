@@ -32,6 +32,7 @@
     <string name="notify_changes">Новий або змінений графік</string>
     <string name="notify_changes_sub">Коли вийде графік на завтра або зміниться сьогоднішній</string>
     <string name="permissions_sub">Без цього Android може затримувати оновлення й нагадування.</string>
+    <string name="permissions_sub_ios">Без сповіщень не буде нагадувань і повідомлень про зміни графіка.</string>
     <string name="place_default">Адреса %1$d</string>
     <string name="place_name">Назва</string>
     <string name="place_name_hint">Дім, Робота, Мама…</string>

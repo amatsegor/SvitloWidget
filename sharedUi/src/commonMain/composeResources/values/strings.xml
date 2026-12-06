@@ -32,6 +32,7 @@
     <string name="notify_changes">New or changed schedule</string>
     <string name="notify_changes_sub">When tomorrow's schedule is published or today's changes</string>
     <string name="permissions_sub">Without these Android may delay updates and reminders.</string>
+    <string name="permissions_sub_ios">Without notifications you won't get reminders or schedule changes.</string>
     <string name="place_default">Address %1$d</string>
     <string name="place_name">Name</string>
     <string name="place_name_hint">Home, Work, Mum's…</string>

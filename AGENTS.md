@@ -32,16 +32,30 @@ shared/                         Kotlin Multiplatform, no Compose: android, iosAr
                                 kotlinx-serialization-json tree API; FeedParser, ChannelParser), storage/ (PreferenceStorage
                                 over multiplatform-settings, FeedStorage over FeedFile), sync/ (FeedFetcher, ChannelFetcher + ChannelChecker),
                                 localization/AppLanguage, ui/ (UiClock, MainViewModel + MainUiState/MainEffect/MainPlatform,
-                                WidgetConfigViewModel, state classes such as ChannelSectionState/ChannelStatus)
+                                WidgetConfigViewModel, state classes such as ChannelSectionState/ChannelStatus),
+                                alert/ (ScheduleAnnouncer, ReminderPlanner, Announcement, PlannedReminder: the notification logic
+                                Android and iOS share), ui/status/ (StatusState + StatusTimeline: what a status view shows),
+                                sync/ChannelAttacher
   src/androidMain/kotlin/       PreferenceStorage(ctx), FeedStorage(ctx) factories, HttpFeedFetcher, HttpChannelFetcher, Region.android.kt
-  src/appleMain/kotlin/         UrlSessionFeedFetcher, UrlSessionChannelFetcher (NSURLSession), Region.apple.kt
+  src/appleMain/kotlin/         UrlSessionFeedFetcher, UrlSessionChannelFetcher (NSURLSession), Region.apple.kt, PreferenceStorage/FeedStorage(groupId)
+                                factories (App Group), apple/ (AppGroup, AppleSync, AppleStatus: the facades Swift calls)
   src/commonTest/kotlin/        Pure tests (kotlin.test, MapSettings); run as :shared:testAndroidHostTest
 sharedUi/                       Compose Multiplatform UI: android, iosArm64/iosSimulatorArm64 (Compose has no watchOS)
   src/commonMain/kotlin/        theme/, ui/component/ (one composable per file with previews), screens (MainScreen, WidgetConfigScreen,
                                 ChannelMapScreen in ui/channelmap/), ui/preview/ (fakes), MainHost, LocalWidgetPreview, Labels
   src/commonMain/composeResources/  values + values-uk strings, drawable/ icons; `Res` class in app.svitlograf.sharedui.resources
-  src/androidMain/, iosMain/    expect/actual pieces: SvitlografTheme colours, NotificationPermissionRequest
+  src/androidMain/, iosMain/    expect/actual pieces: SvitlografTheme colours, NotificationPermissionRequest, the 14 expect components
+                                (ui/component/*.android.kt = the Material 3 code; iosMain ui/component/*.ios.kt = native islands),
+                                iosMain ui/island/ (NativeComponents, IslandSizing, NativeIsland, specs) and ui/main/ (mainViewController,
+                                AppShell, AppInbox, AppLocale, IosMainHost/Platform)
   src/androidHostTest/kotlin/   ComposeStringsTest (en/uk parity of the Compose strings)
+iosApp/                         iOS app, xcodegen project (`project.yml`; the `.xcodeproj` is generated and git-ignored)
+  App/                          SwiftUI shell: SvitlografApp, AppModel, AppShellBridge, RootView, ComposeScreen, MapScreen, Components/
+                                (NativeComponentFactory + one SwiftUI view per island)
+  Shared/                       compiled into app, widget and share: L10n, Localizable.xcstrings, Status/ (status views), Kotlin/
+                                (SyncCoordinator, NoticePoster, ReminderScheduler, Kotlin bridges), Share/ (share sheet UI + model)
+  Widget/ Share/                WidgetKit extension (small/medium/large, per-widget address, interactive refresh), Share extension
+  Tests/                        Swift Testing tests, hosted in the app (30)
 app/build.gradle.kts            versionCode/versionName, flavors, R8, signing
 gradle/libs.versions.toml       Version catalog: dependency and plugin versions
 app/proguard-rules.pro          R8 keep rule for SyncWorker
@@ -145,6 +159,35 @@ keystore.properties.example     Template for local signing config
 | `ApkInstaller` (`UpdateInstaller`) | FileProvider + system installer | no-op, never installs |
 | Battery (`requestBatteryExemption()`) | direct exemption request | opens battery settings list |
 
+### iOS app (SV-11)
+
+- Two static Kotlin frameworks: `SvitlografUi` (`:sharedUi`, exports `:shared`; only the app links it) and `SvitlografCore`
+  (`:shared`; the widget and the Share extension link it). Swift files compiled into several targets start with
+  `#if SVITLOGRAF_UI import SvitlografUi #else import SvitlografCore #endif`; the app defines `SVITLOGRAF_UI`.
+- The shell is native: a SwiftUI `NavigationStack` (solid nav bar, glass refresh button on iOS 26) over the shared Compose settings
+  screen (`MainViewController`), a pushed native map (`WKWebView`, same rules as `ChannelMapClient`), native alerts and an
+  `SFSafariViewController` privacy page. Compose layouts are shared; every interactive component is an `expect` in
+  `sharedUi/ui/component`: the Android actual is the Material 3 code, the iOS actual is a SwiftUI island (`NativeIsland` over
+  `UIKitViewController`, `placedAsOverlay = true`, one island per control or per row/group of buttons, height reported by SwiftUI).
+  `UpdateCard`, `WidgetConfigScreen`, `WidgetPlaceCard`, `PowerBadge` and `ChannelMapScreen` stay Android-only or common: iOS has no
+  in-app updates, so `MainUiState.update` is always null there.
+- iOS 26 gets Liquid Glass from system controls; iOS 18 gets the bordered styles. Every glass API sits behind
+  `#available(iOS 26, *)` and `GlassSupport.forcesFallback`; a DEBUG launch argument `-forceLegacyGlass YES` makes the app and the
+  Share sheet take the iOS 18 look on iOS 26.
+- Data: App Group `group.app.svitlograf`. `AppGroup` (appleMain) holds one `NSUserDefaults` suite instance per process and the
+  `feed.json` file in the group container. The widget builds its timeline in Kotlin (`AppleStatus.timeline`), so one source of truth
+  feeds the app card, the widget and the notifications; the refresh button runs `AppleSync` in the widget process.
+- Language: Compose texts come from Compose resources, native islands get their texts from Kotlin as strings, and Swift-built texts
+  (widget, notifications, share sheet, map, alerts) come from `Shared/Localizable.xcstrings` through `L10n(languageTag:)`, which
+  loads `<lang>.lproj` explicitly from the stored in-app language (`PreferenceStorage.language`). The in-app language is also written
+  to `AppleLanguages` for Compose resources; a language switch rebuilds the Compose screen (`key()`), so the scroll position resets.
+- Notifications are local: `SyncCoordinator.sync()` (app open, refresh button, `BGAppRefreshTask`, widget refresh) fetches, posts
+  schedule/emergency notices (`NoticePoster`), reschedules up to 64 reminders (`ReminderScheduler`) and reloads widgets
+  (`SyncCoordinator.reloadWidgets()` is the only `WidgetCenter` call; Kotlin never calls WidgetKit).
+- Debug helpers (DEBUG builds only): `-resetSeen YES` empties the stored seen days and the etag so the next sync announces everything
+  as new; `-forceLegacyGlass YES` (above); a DEBUG log line `pending reminders: N of M planned` (`os.Logger`, subsystem
+  `app.svitlograf`, read it with `log show --info`).
+
 ---
 
 ## 4. Build and test
@@ -172,7 +215,16 @@ All dependency and plugin versions live in `gradle/libs.versions.toml`; build fi
 - `WidgetLayoutPlannerTest` sweeps widths 180/250/340/420 dp × heights 80–520 dp at font scale 1.0 and 1.3 and asserts the composed widget's content height (measured with an unspecified height) fits. Any widget layout change must keep it green.
 - Quick compile check of both flavors: `./gradlew :app:compileGithubDebugUnitTestKotlin :app:compilePlayDebugUnitTestKotlin`.
 - Lint: `lintGithubRelease` analyses `:app` only. The KMP modules apply the standalone `com.android.lint` plugin (catalog `android-lint`, same version as AGP), which gives them `lint` tasks for their main Android sources; run `:shared:lint :sharedUi:lint` too. (The Android-KMP library plugin alone has only `lintAnalyzeAndroidHostTest`, which sees host tests only.) CI does not run lint. Fix findings, no baselines.
-- Apple targets compile on macOS only (Kotlin/Native needs Xcode tools; CI on Linux skips them through `kotlin.native.ignoreDisabledTargets=true`): `./gradlew :shared:compileKotlinIosSimulatorArm64 :shared:compileKotlinWatchosSimulatorArm64 :sharedUi:compileKotlinIosSimulatorArm64` (also the `…IosArm64` / `…WatchosArm64` variants). There is no Xcode project yet.
+- Apple targets compile on macOS only (Kotlin/Native needs Xcode tools; CI on Linux skips them through `kotlin.native.ignoreDisabledTargets=true`): `./gradlew :shared:compileKotlinIosSimulatorArm64 :shared:compileKotlinWatchosSimulatorArm64 :sharedUi:compileKotlinIosSimulatorArm64` (also the `…IosArm64` / `…WatchosArm64` variants), and `:shared:linkDebugFrameworkIosSimulatorArm64 :sharedUi:linkDebugFrameworkIosSimulatorArm64` (+ `…IosArm64`) for the two frameworks. `:shared` has 127 host tests, `:sharedUi` 3.
+- iOS (macOS, Xcode 27.2, `xcodegen` 2.46, iOS 18.0 deployment target):
+  ```sh
+  cd iosApp && xcodegen generate        # after any change of files or project.yml
+  xcodebuild -project iosApp/Svitlograf.xcodeproj -scheme Svitlograf \
+    -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.1' -derivedDataPath iosApp/build/dd build   # or test (30 Swift tests)
+  ```
+  The Xcode build runs Gradle (`scripts/build-kotlin.sh`: `embedAndSignAppleFrameworkForXcode` for `:sharedUi` in the app, `:shared` in the
+  extensions); the scheme builds serially so two Gradle runs never overlap. No team ID or certificate is committed; a personal
+  `DEVELOPMENT_TEAM` goes in the git-ignored `iosApp/Config/Local.xcconfig`. Release builds exclude the x86_64 simulator architecture.
 
 ---
 
@@ -298,6 +350,27 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 - The language switch relies on `configChanges=locale|layoutDirection` plus `decorView.dispatchConfigurationChanged` below Android 13; never `recreate()` or re-key content on the locale (loses scroll and text state).
 - `WidgetConfigActivity` is the widget picker: a separate AppCompat activity (AppCompat applies the in-app language below Android 13) hosting `WidgetConfigScreen`, with `Theme.Svitlograf.Config` (no splash), `taskAffinity=""` and `excludeFromRecents`. Keep its component name: `widget_info.xml` and placed widgets point to it. It must not run main-app side effects (channels, sync); `MainActivity` has no config mode.
 - Splash: only `MainActivity` has it. Its manifest theme is `Theme.Svitlograf.Starting` (core-splashscreen, `icon_bg` background, `ic_splash`), and `installSplashScreen()` must run before `enableEdgeToEdge()` and `super.onCreate` (it swaps to `Theme.Svitlograf`; without it AppCompat throws). `ic_splash` is `ic_launcher_fg` scaled 0.9 to fit the 72-unit splash circle: change both together (`SplashTest` checks the fit).
+- iOS: Compose has no scroll awareness of native islands, so keep one island per control or per row of buttons (a `FlowRow` of islands
+  stacks and overlaps on the first layout) and size them from SwiftUI (`IslandSizing.report(height:)`, read in composition). A native
+  text field scrolls itself above the keyboard (`NativeTextField`, `BringIntoViewRequester`). `placedAsOverlay = false` would cut an opaque
+  white hole under each island, and the Compose view must ignore only the bottom safe area, or islands draw over the nav bar.
+- iOS: `GlassEffectContainer` around a custom `Layout` (button rows) made it lay out against its first child's width; the button rows
+  do not use it. A glass button hugs its label, so the width goes on the label.
+- iOS: Kotlin exports `() -> Unit` as `() -> Void` and clashes with SwiftUI names (`ButtonRole`; qualify as `SvitlografUi.ButtonRole`).
+  Factory functions are lowerCamel (`mainViewController`): detekt's `FunctionNaming` allows no capitalised non-composable function.
+- iOS widget memory: Kotlin adds under 1 MB in a Swift-only comparison on the simulator (22 MB spike baseline), but the real widget showed
+  about 38 MB `phys_footprint` (Debug, simulator, large widget). Check a device before release; the fallback is an app-written snapshot.
+- iOS widget gallery name and description are `LocalizedStringKey`s and follow the system language, not the in-app one (WidgetKit reads
+  them once); the widgets themselves follow the stored in-app language.
+- iOS reminders differ from Android's alarms in one rule: a reminder whose time has already passed (the lead time started before a sync saw the outage) is not shown. Android fires it 2 s after rescheduling and records `lastReminded` when it fires; iOS can't know when a local notification was shown, so a late one would be scheduled again at every sync. `ReminderPlanner.upcoming` documents it.
+- iOS debug flags (`-resetSeen YES`, `-forceLegacyGlass YES`) apply to that launch only: the app rewrites `-forceLegacyGlass` into the App Group at every start (false when the argument is absent), so the fallback look never sticks.
+- iOS: `BGTaskScheduler` is unavailable on the simulator (submit fails, logged and ignored), so the background refresh can't be tested
+  there; the foreground paths run the same `SyncCoordinator.sync()`.
+- iOS 18: Xcode 27.2 offers no iOS 18 simulator runtime, so the iOS 18 look is checked at compile time (deployment target 18.0, Debug and
+  Release builds) and visually through `-forceLegacyGlass YES` on iOS 26, not on an iOS 18 runtime.
+- Simulator runs: two agents using the same simulator and bundle id interfere (they share the app container); use separate devices.
+- Android renders (`app/build/renders`) differ by about 1-2k pixels between runs of identical code; compare against a baseline with a
+  tolerance, not byte for byte.
 - Multiple agents (Antigravity and Claude) share this file (`CLAUDE.md` points here). Always `git pull` before starting work and update the current release / version history after publishing.
 
 ---

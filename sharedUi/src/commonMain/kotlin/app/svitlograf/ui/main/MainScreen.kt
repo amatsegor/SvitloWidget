@@ -1,23 +1,17 @@
 package app.svitlograf.ui.main
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.tooling.preview.AndroidUiModes.UI_MODE_NIGHT_YES
 import androidx.compose.ui.tooling.preview.Devices.FOLDABLE
 import androidx.compose.ui.tooling.preview.Preview
@@ -34,6 +28,7 @@ import app.svitlograf.ui.component.PermissionsCard
 import app.svitlograf.ui.component.PlaceEditor
 import app.svitlograf.ui.component.RefreshButton
 import app.svitlograf.ui.component.ReminderSection
+import app.svitlograf.ui.component.ScreenScaffold
 import app.svitlograf.ui.component.UpdateCard
 import app.svitlograf.ui.preview.MainScreenFakes
 import app.svitlograf.ui.system.NotificationPermissionRequest
@@ -67,18 +62,7 @@ fun MainScreen(host: MainHost) {
 
 @Composable
 private fun MainScreenContent(state: MainUiState, actions: MainActions) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-
-    Scaffold(
-        topBar = {
-            LargeFlexibleTopAppBar(
-                title = { Text(stringResource(Res.string.app_name)) },
-                scrollBehavior = scrollBehavior
-            )
-        },
-        contentWindowInsets = WindowInsets.safeDrawing,
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-    ) { innerPadding ->
+    ScreenScaffold(title = stringResource(Res.string.app_name)) { innerPadding ->
         Column(
             Modifier
                 .fillMaxSize()

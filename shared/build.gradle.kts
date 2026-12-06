@@ -17,8 +17,14 @@ kotlin {
         withHostTest {}
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
     }
-    iosArm64()
-    iosSimulatorArm64()
+    listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
+        target.binaries.framework {
+            baseName = "SvitlografCore"
+            isStatic = true
+            binaryOption("bundleId", "app.svitlograf.core")
+            binaryOption("objcExportSuspendFunctionLaunchThreadRestriction", "none")
+        }
+    }
     watchosArm64()
     watchosSimulatorArm64()
 

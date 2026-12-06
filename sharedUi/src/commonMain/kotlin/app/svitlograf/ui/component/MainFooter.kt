@@ -1,26 +1,22 @@
 package app.svitlograf.ui.component
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.AndroidUiModes.UI_MODE_NIGHT_YES
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.svitlograf.sharedui.resources.Res
-import app.svitlograf.sharedui.resources.check_updates
 import app.svitlograf.sharedui.resources.footer_error
 import app.svitlograf.sharedui.resources.footer_never
 import app.svitlograf.sharedui.resources.footer_source
 import app.svitlograf.sharedui.resources.footer_updated
 import app.svitlograf.sharedui.resources.footer_version
-import app.svitlograf.sharedui.resources.privacy_policy
 import app.svitlograf.ui.preview.PreviewFakes
 import app.svitlograf.ui.theme.SvitlografTheme
 import org.jetbrains.compose.resources.stringResource
@@ -55,10 +51,7 @@ fun MainFooter(
             .padding(top = 20.dp, start = 4.dp, end = 4.dp),
     )
 
-    Row(Modifier.padding(top = 4.dp)) {
-        onCheckUpdates?.let { TextButton(it) { Text(stringResource(Res.string.check_updates)) } }
-        TextButton(onOpenPrivacy) { Text(stringResource(Res.string.privacy_policy)) }
-    }
+    FooterLinks(onCheckUpdates, onOpenPrivacy)
 }
 
 @Preview(name = "Light")

@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -20,8 +21,15 @@ kotlin {
         androidResources { enable = true }
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
     }
-    iosArm64()
-    iosSimulatorArm64()
+    listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
+        target.binaries.framework {
+            baseName = "SvitlografUi"
+            isStatic = true
+            binaryOption("bundleId", "app.svitlograf.ui")
+            binaryOption("objcExportSuspendFunctionLaunchThreadRestriction", "none")
+            export(project(":shared"))
+        }
+    }
 
     sourceSets {
         commonMain.dependencies {
@@ -40,6 +48,13 @@ kotlin {
         }
         getByName("androidHostTest").dependencies {
             implementation(libs.junit)
+        }
+    }
+
+    // The iOS actuals call UIKit and Foundation through cinterop.
+    targets.withType<KotlinNativeTarget>().configureEach {
+        compilerOptions {
+            optIn.addAll("kotlinx.cinterop.ExperimentalForeignApi", "kotlinx.cinterop.BetaInteropApi")
         }
     }
 }

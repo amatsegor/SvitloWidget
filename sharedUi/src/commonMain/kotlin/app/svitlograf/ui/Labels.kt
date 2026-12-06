@@ -1,6 +1,7 @@
 package app.svitlograf.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.platform.LocalLocale
 import app.svitlograf.localization.AppLanguage
 import app.svitlograf.model.Place
@@ -46,6 +47,9 @@ val AppLanguage.label: StringResource
         AppLanguage.ENGLISH -> Res.string.lang_en
     }
 
+/** The permissions card's subtitle: it names the platform whose settings the buttons open. */
+expect val permissionsHint: StringResource
+
 val AppPermission.label: StringResource
     get() = when (this) {
         AppPermission.NOTIFICATIONS -> Res.string.allow_notifications
@@ -68,10 +72,21 @@ fun ChannelStatus.text(): String = when (this) {
     ).joinToString("\n")
 }
 
+/**
+ * The in-app language where the platform's locale doesn't follow it (iOS); null follows
+ * [LocalLocale], which is what Android's per-app language already changes.
+ */
+val LocalAppLanguage = compositionLocalOf<AppLanguage?> { null }
+
+/** The language the app's texts are in: Ukrainian, or English for everything else. */
+@Composable
+fun textLanguage(): AppLanguage =
+    LocalAppLanguage.current ?: AppLanguage.ofTexts(LocalLocale.current.language)
+
 /** "Region, Group 2.1": the region in the app language. */
 @Composable
 fun ChannelGroup.label(): String {
-    val language = AppLanguage.ofTexts(LocalLocale.current.language).tag
+    val language = textLanguage().tag
 
     return stringResource(Res.string.sb_group_label, regionName(language), group)
 }
