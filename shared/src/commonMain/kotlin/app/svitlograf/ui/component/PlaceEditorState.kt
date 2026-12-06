@@ -12,6 +12,8 @@ data class PlaceEditorState(
     val widget: WidgetPreviewState,
     /** The selected address's settings. */
     val section: PlaceSectionState,
+    /** A sync is running: the preview shows a loading indicator. */
+    val syncing: Boolean = false,
 ) {
     /** The selected address. */
     val place: Place

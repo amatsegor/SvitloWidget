@@ -11,6 +11,9 @@ sealed interface MainEffect {
     /** The text has no Telegram channel link in it. */
     data object BadChannelLink : MainEffect
 
+    /** The live countdown needs the status bar chip allowed: open that settings screen. */
+    data object OpenPromotionSettings : MainEffect
+
     data class UpdateFailed(val reason: String) : MainEffect
 
     data class Install(val apkPath: String) : MainEffect

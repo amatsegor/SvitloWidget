@@ -23,7 +23,11 @@ private val contentInsets: WindowInsets
     )
 
 @Composable
-actual fun ScreenScaffold(title: String, content: @Composable (PaddingValues) -> Unit) {
+actual fun ScreenScaffold(
+    title: String,
+    snackbarHost: @Composable () -> Unit,
+    content: @Composable (PaddingValues) -> Unit,
+) {
     Box(
         Modifier
             .fillMaxSize()

@@ -2,6 +2,8 @@ package app.svitlograf.ui.preview
 
 import app.svitlograf.localization.AppLanguage
 import app.svitlograf.model.Place
+import app.svitlograf.model.WidgetLooks
+import app.svitlograf.model.WidgetSizeClass
 import app.svitlograf.ui.component.WidgetPreviewState
 import app.svitlograf.ui.main.MainActions
 import app.svitlograf.ui.main.MainUiState
@@ -43,8 +45,27 @@ object MainScreenFakes {
         updatesEnabled = true,
     )
 
+    /** The live countdown on with its debug card, and the widget looks with some chosen. */
+    val liveAndLooks = singlePlace.copy(
+        showLiveCountdown = true,
+        liveCountdown = true,
+        debug = LiveDebugFakes.fakeOutage,
+        showLooks = true,
+        widget = widget(
+            place = PreviewFakes.unnamedPlace,
+            manyPlaces = false,
+            looks = WidgetLooks()
+                .with(WidgetSizeClass.S22, index = 2)
+                .with(WidgetSizeClass.S42, index = 1),
+        ),
+    )
+
     /** The widget preview of [place], fetched at [PreviewFakes.now], in the preview's language. */
-    private fun widget(place: Place, manyPlaces: Boolean) = WidgetPreviewState(
+    private fun widget(
+        place: Place,
+        manyPlaces: Boolean,
+        looks: WidgetLooks = WidgetLooks(),
+    ) = WidgetPreviewState(
         place = place,
         region = PreviewFakes.region,
         manyPlaces = manyPlaces,
@@ -52,5 +73,6 @@ object MainScreenFakes {
         language = AppLanguage.SYSTEM,
         channel = null,
         now = PreviewFakes.now,
+        looks = looks,
     )
 }

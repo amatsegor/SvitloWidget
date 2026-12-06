@@ -7,10 +7,14 @@ import androidx.test.core.app.ApplicationProvider
 import app.svitlograf.localization.LanguageManager
 import app.svitlograf.localization.localized
 import app.svitlograf.model.Place
+import app.svitlograf.model.Region
+import app.svitlograf.model.WidgetLooks
+import app.svitlograf.model.WidgetSizeClass
 import app.svitlograf.schedule.FeedParser
 import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.widget.WidgetData
 import app.svitlograf.widget.WidgetState
+import app.svitlograf.widget.look.LookState
 import kotlinx.datetime.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -45,22 +49,54 @@ class LanguageTest {
         assertEquals("Power is off", status())
     }
 
+    /** Headers written in layout XML would come out in the system language; they must not. */
+    @Test @Config(sdk = [34]) fun widgetHeadersFollowAppLanguage() {
+        ctx.getSystemService(LocaleManager::class.java).applicationLocales =
+            LocaleList.forLanguageTags("uk")
+
+        val emergency = data(emergency = true)
+        val classic = WidgetState.create(ctx, emergency, widthDp = 340, heightDp = 460)
+
+        assertEquals("Наступні відключення", classic.upcoming!!.title)
+        assertEquals(ctx.localized().getString(R.string.emergency_banner), classic.emergencyBanner)
+
+        val twoDays = WidgetLooks().with(WidgetSizeClass.S22, index = 2)
+        val look = LookState.create(ctx, data(looks = twoDays), widthDp = 210, heightDp = 210)!!
+
+        assertEquals("Сьогодні", look.texts.today)
+        assertEquals("Завтра", look.texts.tomorrow)
+    }
+
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
     private val region = FeedParser.parse(javaClass.getResource("/sample.json")!!.readText())
         .region("odeska-oblast")!!
 
-    private fun status(): String {
+    private fun status(): String =
+        WidgetState.create(ctx, data(), widthDp = 340, heightDp = 260).header.status
+
+    private fun data(emergency: Boolean = false, looks: WidgetLooks = WidgetLooks()): WidgetData {
         val now = LocalDateTime(2026, 11, 4, 15, 0)
         val place = Place(id = 1, name = "", region = region.id, group = "2.1")
-        val data = WidgetData.from(
+        val shown = if (emergency) {
+            Region(
+                id = region.id,
+                nameUk = region.nameUk,
+                nameEn = region.nameEn,
+                emergency = true,
+                groups = region.groups,
+            )
+        } else {
+            region
+        }
+
+        return WidgetData.from(
             PreferenceStorage(ctx),
             place,
-            region,
+            shown,
             LanguageManager.selected(ctx),
             now,
+            looks,
         )
-
-        return WidgetState.create(ctx, data, widthDp = 340, heightDp = 260).header.status
     }
 
     private fun saveLanguage(tag: String) {

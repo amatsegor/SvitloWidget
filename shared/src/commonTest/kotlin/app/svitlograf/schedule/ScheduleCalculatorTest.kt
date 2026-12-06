@@ -1,11 +1,19 @@
 package app.svitlograf.schedule
 
+import app.svitlograf.ScheduleFixtures
+import app.svitlograf.ScheduleFixtures.GROUP
+import app.svitlograf.ScheduleFixtures.TODAY
+import app.svitlograf.ScheduleFixtures.day
 import app.svitlograf.model.DaySlots
+import app.svitlograf.model.PowerSnapshot
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.atTime
+import kotlinx.datetime.minus
 
 class ScheduleCalculatorTest {
     private companion object {
@@ -64,5 +72,38 @@ class ScheduleCalculatorTest {
         val moment = LocalDateTime(2025, 11, 1, 14, 26)
 
         assertEquals("01.11 14:26", ScheduleFormatter.dateTime(moment))
+    }
+
+    @Test fun elapsedShareIsHowMuchOfTheRunHasPassed() {
+        val days = listOf(day(TODAY, 28..35))
+
+        // The on run began at 00:00 with no yesterday: the 4 h left to 14:00, over 12 h.
+        assertEquals(4f / 12f, share(days, hour = 10), 0.001f)
+        // The off run 14:00-18:00, a quarter in.
+        assertEquals(0.25f, share(days, hour = 15), 0.001f)
+        // The on run 18:00-24:00 (tomorrow unknown: no next change).
+        assertEquals(0f, share(days, hour = 20), 0.001f)
+    }
+
+    @Test fun elapsedShareStretchesARunBackIntoYesterday() {
+        val yesterday = day(TODAY.minus(1, DateTimeUnit.DAY), 44..47)
+        val days = listOf(yesterday, day(TODAY, 0..3, 28..35))
+
+        // Off from 22:00 yesterday to 02:00: at 00:00 half of the four hours is gone.
+        assertEquals(0.5f, share(days, hour = 0), 0.001f)
+    }
+
+    @Test fun elapsedShareWithoutYesterdayCountsTheTimeLeftOverTwelveHours() {
+        val days = listOf(day(TODAY, 0..3, 28..35))
+
+        // Off until 02:00, seen at 00:30: 1.5 h left of 12 h.
+        assertEquals(1.5f / 12f, share(days, hour = 0, minute = 30), 0.001f)
+    }
+
+    private fun share(days: List<DaySlots>, hour: Int, minute: Int = 0): Float {
+        val now = TODAY.atTime(hour, minute)
+        val snapshot = PowerSnapshot.build(ScheduleFixtures.region(days), GROUP, now)
+
+        return ScheduleCalculator.elapsedShare(snapshot, days, now)
     }
 }

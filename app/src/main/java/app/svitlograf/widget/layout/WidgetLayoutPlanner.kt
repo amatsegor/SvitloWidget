@@ -14,7 +14,7 @@ import app.svitlograf.widget.timeline.TimelinePainter
  */
 object WidgetLayoutPlanner {
     fun choose(size: WidgetSize, content: WidgetContent): WidgetLayout {
-        val heights = Heights(size.fontScale)
+        val heights = Heights(size.fontScale, content.bigCountdown)
         val belowHeader = size.contentHeightDp - heights.header
         val alert = heights.alert(content.alertLines)
 
@@ -33,6 +33,7 @@ object WidgetLayoutPlanner {
             shortCountdownLabel = size.contentWidthDp < FULL_COUNTDOWN_WIDTH * heights.fontScale,
             showRefreshButton = size.widthDp >= MIN_REFRESH_WIDTH,
             showBadge = size.widthDp >= MIN_BADGE_WIDTH,
+            bigCountdown = content.bigCountdown,
         )
     }
 
@@ -102,7 +103,9 @@ object WidgetLayoutPlanner {
             LIST_MARGINS -
             heights.listTitle
         val listRows = minOf(upcomingCount, (listSpace / heights.listRow).toInt().coerceAtLeast(0))
-        val fits = upcomingCount > 0 && listRows >= minOf(upcomingCount, MIN_LIST_ROWS)
+        // The big countdown takes one row rather than leave the bottom empty.
+        val minRows = if (content.bigCountdown) 1 else MIN_LIST_ROWS
+        val fits = upcomingCount > 0 && listRows >= minOf(upcomingCount, minRows)
 
         return if (fits) {
             val spare = listSpace - listRows * heights.listRow
@@ -200,14 +203,20 @@ object WidgetLayoutPlanner {
      * WidgetLayoutPlannerTest). Text parts grow with the font scale: `*_TEXT` constants are their
      * height at scale 1.
      */
-    private class Heights(systemFontScale: Float) {
+    private class Heights(systemFontScale: Float, bigCountdown: Boolean) {
         companion object {
             private const val MIN_FONT_SCALE = 0.85f
             private const val HEADER = 14f
             private const val HEADER_TEXT = 33f
+
+            /** The refresh button's height: the header is never shorter. */
+            private const val MIN_HEADER = 48f
             private const val PILL_MARGIN = 10f
             private const val PILL = 12f
             private const val PILL_TEXT = 21f
+
+            /** The big countdown: its label and the 44sp number, at font scale 1. */
+            private const val BIG_COUNTDOWN_TEXT = 77f
             private const val LINE_TEXT = 15.7f
             private const val LINE_SPACING = 2f
             private const val LINES_MARGIN = 6f
@@ -223,8 +232,12 @@ object WidgetLayoutPlanner {
         }
 
         val fontScale = systemFontScale.coerceAtLeast(MIN_FONT_SCALE)
-        val header = HEADER + HEADER_TEXT * fontScale
-        val pill = PILL_MARGIN + PILL + PILL_TEXT * fontScale
+        val header = maxOf(MIN_HEADER, HEADER + HEADER_TEXT * fontScale)
+        val pill = PILL_MARGIN + if (bigCountdown) {
+            BIG_COUNTDOWN_TEXT * fontScale
+        } else {
+            PILL + PILL_TEXT * fontScale
+        }
         val line = LINE_TEXT * fontScale + LINE_SPACING
         val listTitle = LIST_TITLE_TEXT * fontScale
         val listRow = LIST_ROW + LIST_ROW_TEXT * fontScale

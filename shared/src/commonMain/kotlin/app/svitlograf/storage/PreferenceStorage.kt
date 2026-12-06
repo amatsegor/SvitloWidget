@@ -2,7 +2,9 @@ package app.svitlograf.storage
 
 import app.svitlograf.model.ChannelState
 import app.svitlograf.model.Feed
+import app.svitlograf.model.Interval
 import app.svitlograf.model.Place
+import app.svitlograf.schedule.ScheduleCalculator
 import com.russhwolf.settings.ObservableSettings
 import com.russhwolf.settings.SettingsListener
 import kotlinx.datetime.LocalDate
@@ -18,8 +20,11 @@ import kotlinx.serialization.json.put
  */
 class PreferenceStorage(
     private val settings: ObservableSettings,
-    /** Reads the codes the pre-1.3 `reminder_codes` string set held, for the one-time migration. */
-    private val legacyReminderCodes: () -> Set<Int> = { emptySet() },
+    /**
+     * Reads the integers a string set under the given legacy key held (`reminder_codes`,
+     * `live_ids`), for the one-time migrations.
+     */
+    private val legacyIntSet: (key: String) -> Set<Int> = { emptySet() },
 ) {
     companion object {
         const val NAME = "svitlograf"
@@ -31,16 +36,24 @@ class PreferenceStorage(
         /** The key the string set of reminder codes used; settings can't hold sets. */
         internal const val LEGACY_REMINDER_CODES = "reminder_codes"
 
+        /** The key the string set of live notification ids used. */
+        internal const val LEGACY_LIVE_IDS = "live_ids"
+
         private const val PLACES = "places"
         private const val NEXT_PLACE_ID = "next_place_id"
         private const val SELECTED_PLACE = "selected_place"
         private const val LANGUAGE = "language"
-        private const val PREVIEW_KEY = "preview_key"
+        private const val OLD_PREVIEW_KEY = "preview_key"
         private const val MINUTES_BEFORE = "minutes_before"
         private const val FETCHED_AT = "fetched_at"
         private const val LAST_ERROR = "last_error"
         private const val ETAG = "etag"
         private const val REMINDER_CODES = "reminder_code_list"
+        private const val LIVE_UPDATES = "live_updates"
+        private const val LIVE_IDS = "live_id_list"
+        private const val LIVE_DISMISSED_PREFIX = "live_dismissed_"
+        private const val DEBUG_OUTAGE = "debug_outage"
+        private const val SHORTCUTS_SIGNATURE = "shortcuts_sig"
         private const val UPDATE_CHECKED_AT = "update_checked_at"
         private const val UPDATE_AVAILABLE = "update_available"
         private const val UPDATE_NOTIFIED = "update_notified"
@@ -65,6 +78,9 @@ class PreferenceStorage(
     init {
         migrate()
     }
+
+    /** The widget looks and generated previews. */
+    val widgets = WidgetStorage(settings)
 
     // Addresses
 
@@ -91,14 +107,6 @@ class PreferenceStorage(
     var language: String
         get() = settings.getString(LANGUAGE, "")
         set(value) = settings.putString(LANGUAGE, value)
-
-    /**
-     * What the widget picker's generated previews were last published for (app version and
-     * language, see WidgetPreviewPublisher); null before the first publication.
-     */
-    var widgetPreviewKey: String?
-        get() = settings.getStringOrNull(PREVIEW_KEY)
-        set(value) = putOrRemove(PREVIEW_KEY, value)
 
     var minutesBefore: Int
         get() = settings.getInt(MINUTES_BEFORE, DEFAULT_MINUTES_BEFORE)
@@ -128,6 +136,33 @@ class PreferenceStorage(
             .mapNotNull { it.toIntOrNull() }
             .toSet()
         set(value) = putOrRemove(REMINDER_CODES, value.joinToString(",").takeIf { it.isNotEmpty() })
+
+    // Live countdown and shortcuts (Android)
+
+    /** Whether the live countdown notification is on. */
+    var liveCountdown: Boolean
+        get() = settings.getBoolean(LIVE_UPDATES, false)
+        set(value) = settings.putBoolean(LIVE_UPDATES, value)
+
+    /** Ids of the live notifications shown, so ended ones get removed. */
+    var liveNotificationIds: Set<Int>
+        get() = settings
+            .getStringOrNull(LIVE_IDS)
+            .orEmpty()
+            .split(',')
+            .mapNotNull { it.toIntOrNull() }
+            .toSet()
+        set(value) = putOrRemove(LIVE_IDS, value.joinToString(",").takeIf { it.isNotEmpty() })
+
+    /** Debug builds only: a fake outage the live countdown uses instead of the schedule. */
+    var debugOutage: Interval?
+        get() = settings.getStringOrNull(DEBUG_OUTAGE)?.let(::parseOutage)
+        set(value) = putOrRemove(DEBUG_OUTAGE, value?.let(::formatOutage))
+
+    /** What the launcher shortcuts were last published for. */
+    var shortcutsSignature: String?
+        get() = settings.getStringOrNull(SHORTCUTS_SIGNATURE)
+        set(value) = putOrRemove(SHORTCUTS_SIGNATURE, value)
 
     // App updates (GitHub build only)
 
@@ -180,7 +215,11 @@ class PreferenceStorage(
 
     fun bindWidget(widgetId: Int, placeId: Int) = settings.putInt(widgetKey(widgetId), placeId)
 
-    fun unbindWidget(widgetId: Int) = settings.remove(widgetKey(widgetId))
+    /** Forgets a removed widget's binding and its looks. */
+    fun unbindWidget(widgetId: Int) {
+        settings.remove(widgetKey(widgetId))
+        widgets.forget(widgetId)
+    }
 
     fun isBound(widgetId: Int) = settings.hasKey(widgetKey(widgetId))
 
@@ -211,6 +250,13 @@ class PreferenceStorage(
 
     fun setLastReminded(scheduleKey: String, startMs: Long) =
         settings.putLong(remindedKey(scheduleKey), startMs)
+
+    /** The start of the outage the user hid the live countdown for, epoch ms; 0 if none. */
+    fun liveDismissed(scheduleKey: String): Long =
+        settings.getLong("$LIVE_DISMISSED_PREFIX$scheduleKey", 0)
+
+    fun setLiveDismissed(scheduleKey: String, startMs: Long) =
+        settings.putLong("$LIVE_DISMISSED_PREFIX$scheduleKey", startMs)
 
     fun emergencySeen(region: String): Boolean = settings.getBoolean(emergencyKey(region), false)
 
@@ -268,6 +314,19 @@ class PreferenceStorage(
 
     private fun emergencyKey(region: String) = "emergency_$region"
 
+    private fun formatOutage(outage: Interval) = listOf(outage.start, outage.end)
+        .joinToString(",") { ScheduleCalculator.epochMillis(it).toString() }
+
+    private fun parseOutage(raw: String): Interval? {
+        val (start, end) = raw.split(',').mapNotNull { it.toLongOrNull() }.takeIf { it.size == 2 }
+            ?: return null
+
+        return Interval(
+            ScheduleCalculator.fromEpochMillis(start),
+            ScheduleCalculator.fromEpochMillis(end),
+        )
+    }
+
     private fun putOrRemove(key: String, value: String?) {
         if (value == null) settings.remove(key) else settings.putString(key, value)
     }
@@ -289,6 +348,9 @@ class PreferenceStorage(
     private fun migrate() {
         migrateSingleAddress()
         migrateReminderCodes()
+        migrateLiveIds()
+        // The old single preview key; per-provider signatures replaced it.
+        if (settings.hasKey(OLD_PREVIEW_KEY)) settings.remove(OLD_PREVIEW_KEY)
     }
 
     /** 1.0 kept a single region/group; turn it into the first place. Runs once. */
@@ -319,7 +381,15 @@ class PreferenceStorage(
     private fun migrateReminderCodes() {
         if (!settings.hasKey(LEGACY_REMINDER_CODES)) return
 
-        reminderCodes = legacyReminderCodes()
+        reminderCodes = legacyIntSet(LEGACY_REMINDER_CODES)
         settings.remove(LEGACY_REMINDER_CODES)
+    }
+
+    /** The live notification ids were a string set too. Runs once. */
+    private fun migrateLiveIds() {
+        if (!settings.hasKey(LEGACY_LIVE_IDS)) return
+
+        liveNotificationIds = legacyIntSet(LEGACY_LIVE_IDS)
+        settings.remove(LEGACY_LIVE_IDS)
     }
 }

@@ -78,7 +78,13 @@ object WidgetStateFakes {
 
     /** The [state]'s chronometer in [colors], as `CountdownPill` builds it; null: no countdown. */
     fun countdownViews(ctx: Context, state: CountdownState, colors: WidgetColors): RemoteViews? =
-        CountdownViews.create(ctx, state, colors.onPill)
+        CountdownViews.create(
+            ctx,
+            state.endElapsed,
+            state.textSizeSp,
+            state.style,
+            colors.onPill,
+        )
 
     /** Both days' bars with labels and the hour scale, [MEDIUM_WIDTH_DP] wide. */
     fun timeline(ctx: Context): TimelineLayers = requireNotNull(medium(ctx).timeline)

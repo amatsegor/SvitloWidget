@@ -7,6 +7,9 @@ import app.svitlograf.localization.LanguageManager
 import app.svitlograf.model.DaySlots
 import app.svitlograf.model.Place
 import app.svitlograf.model.Region
+import app.svitlograf.model.WidgetLook
+import app.svitlograf.model.WidgetLooks
+import app.svitlograf.model.WidgetSizeClass
 import app.svitlograf.schedule.FeedParser
 import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.widget.WidgetData
@@ -48,6 +51,27 @@ class WidgetLayoutPlannerTest {
 
         sweep(odesa, "today only")
         sweep(withTomorrow(odesa), "today+tomorrow")
+    }
+
+    @Test fun fitsWithTheBigCountdown() {
+        bigSweep(withTomorrow(odesa), "today+tomorrow")
+
+        RuntimeEnvironment.setFontScale(1.3f)
+
+        bigSweep(withTomorrow(odesa), "today+tomorrow at 1.3")
+    }
+
+    @Test fun theBigCountdownTakesOneListRowAtLeast() {
+        val content = WidgetContent(
+            intervalLines = listOf(1, 1),
+            alertLines = 0,
+            upcomingCount = 4,
+            bigCountdown = true,
+        )
+
+        val chosen = WidgetLayoutPlanner.choose(WidgetSize(340, 330, fontScale = 1f), content)
+
+        assertTrue("rows: ${chosen.upcomingRowCount}", chosen.upcomingRowCount >= 1)
     }
 
     @Test fun twoCellWidgetKeepsBothBarsAndTheTodayLine() {
@@ -137,7 +161,7 @@ class WidgetLayoutPlannerTest {
         },
     )
 
-    private fun data(region: Region): WidgetData {
+    private fun data(region: Region, looks: WidgetLooks = WidgetLooks()): WidgetData {
         val place = Place(id = 1, name = "", region = region.id, group = "2.1")
 
         return WidgetData.from(
@@ -146,6 +170,7 @@ class WidgetLayoutPlannerTest {
             region,
             LanguageManager.selected(ctx),
             morning,
+            looks,
         )
     }
 
@@ -166,8 +191,13 @@ class WidgetLayoutPlannerTest {
      * The height the composed widget's content takes, dp: with an unspecified height the
      * fillMaxSize root wraps its children instead of filling the widget.
      */
-    private fun contentHeightDp(region: Region, heightDp: Int, widthDp: Int): Float {
-        val root = WidgetRender.inflate(ctx, data(region), widthDp, heightDp)
+    private fun contentHeightDp(
+        region: Region,
+        heightDp: Int,
+        widthDp: Int,
+        looks: WidgetLooks = WidgetLooks(),
+    ): Float {
+        val root = WidgetRender.inflateClassic(ctx, data(region, looks), widthDp, heightDp)
         val density = ctx.resources.displayMetrics.density
 
         root.measure(
@@ -191,6 +221,23 @@ class WidgetLayoutPlannerTest {
                         used <= heightDp + 0.5f,
                     )
                 }
+            }
+        }
+    }
+
+    /** The sweep for the 4×3+ sizes with the big countdown instead of the pill. */
+    private fun bigSweep(region: Region, name: String) {
+        val looks = WidgetSizeClass.S43.looks
+        val big = WidgetLooks().with(WidgetSizeClass.S43, looks.indexOf(WidgetLook.BIG_COUNTDOWN))
+
+        for (widthDp in listOf(300, 340, 420)) {
+            for (heightDp in 270..520 step 10) {
+                val used = contentHeightDp(region, heightDp, widthDp, big)
+
+                assertTrue(
+                    "$name w=$widthDp h=$heightDp uses ${used}dp",
+                    used <= heightDp + 0.5f,
+                )
             }
         }
     }

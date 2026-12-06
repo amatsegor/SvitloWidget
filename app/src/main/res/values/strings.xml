@@ -34,6 +34,8 @@
     <string name="ch_changes_desc">Tomorrow\'s schedule published or today\'s changed</string>
     <string name="ch_remind">Before an outage</string>
     <string name="ch_remind_desc">A reminder shortly before the power goes off</string>
+    <string name="ch_live">Live countdown</string>
+    <string name="ch_live_desc">Ongoing countdown to an outage and to power coming back</string>
     <string name="notif_new_title">New schedule · %1$s</string>
     <string name="notif_changed_title">Schedule changed · %1$s</string>
     <string name="notif_day_new">%1$s: %2$s</string>
@@ -48,17 +50,13 @@
     <string name="remind_now">Power is going off now</string>
     <string name="remind_body">%1$s: %2$s–%3$s. Charge what you need.</string>
 
-    <string name="add_widget_manual">Long-press the home screen → Widgets → Svitlograf</string>
-
     <string name="group_lower">group %1$s</string>
     <string name="place_group_fmt">%1$s · group %2$s</string>
     <string name="place_default">Address %1$d</string>
     <string name="ch_updates">App updates</string>
     <string name="notif_update_title">Svitlograf %1$s is available</string>
     <string name="notif_update_body">Tap to update.</string>
-    <string name="update_failed">Couldn\'t download the update: %1$s</string>
     <string name="update_allow">Allow Svitlograf to install updates, then come back here.</string>
-    <string name="up_to_date">You have the latest version</string>
     <string name="upcoming_title">Upcoming outages</string>
     <string name="now_label">Now</string>
     <string name="dur_h">%1$d h</string>
@@ -74,8 +72,44 @@
     <string name="with_power_total">%1$s · power %2$s</string>
 
     <!-- SvitloBot -->
-    <string name="sb_bad_link">This doesn\'t look like a Telegram channel link</string>
     <string name="fact_on">· actual: on %1$s</string>
     <string name="fact_off">· actual: off %1$s</string>
     <string name="fact_unknown">· actual: ?</string>
+    <string name="live_before_title">Power goes off at %1$s</string>
+    <string name="live_during_title">No power until %1$s</string>
+    <string name="live_text">%1$s · %2$s–%3$s</string>
+    <string name="live_hide">Hide</string>
+    <string name="sc_on_until">on until %1$s</string>
+    <string name="sc_off_until">off until %1$s</string>
+    <string name="sc_refresh_long">Refresh schedules</string>
+    <string name="sc_map">Map</string>
+    <string name="sc_map_long">SvitloBot map</string>
+    <string name="c_off_two">Off at\n%1$s</string>
+    <string name="c_on_two">On at\n%1$s</string>
+    <string name="c_until">until %1$s</string>
+    <string name="c_until_tomorrow">until %1$s tmrw</string>
+    <!-- Widget picker presets -->
+    <string name="preset_countdown">Countdown</string>
+    <string name="preset_countdown_desc">Big countdown to the next power off or on</string>
+    <string name="preset_dial">Dial</string>
+    <string name="preset_dial_desc">Today as a 24-hour dial, with the time of the next change</string>
+    <string name="preset_shape">Shape</string>
+    <string name="preset_shape_desc">Power state at a glance, with a countdown</string>
+    <string name="preset_ring">Ring</string>
+    <string name="preset_ring_desc">A ring that fills until the next change</string>
+    <string name="preset_pill">Pill</string>
+    <string name="preset_pill_desc">Power state and countdown in one coloured pill</string>
+    <string name="preset_column">Column</string>
+    <string name="preset_column_desc">A tall tile with the countdown to the next change</string>
+    <string name="preset_bar">Bar</string>
+    <string name="preset_bar_desc">Today as one bar, with the countdown</string>
+    <string name="preset_glance">No background</string>
+    <string name="preset_glance_desc">Just the icon and text, right on the wallpaper</string>
+    <!-- Sample content for the widget picker's fallback previews (widget_preview_*.xml) -->
+    <string name="preview_countdown" translatable="false">2:45:00</string>
+    <string name="preview_off_at">Off at 16:00</string>
+    <string name="preview_until">until 16:00</string>
+    <!-- Words of the widget looks -->
+    <string name="c_until_word">until</string>
+    <string name="c_until_word_tomorrow">until tmrw</string>
 </resources>

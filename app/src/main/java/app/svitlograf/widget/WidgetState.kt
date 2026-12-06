@@ -1,13 +1,18 @@
 package app.svitlograf.widget
 
 import android.content.Context
+import android.os.Build
 import app.svitlograf.R
 import app.svitlograf.localization.withLanguage
 import app.svitlograf.model.Power
+import app.svitlograf.model.WidgetLook
+import app.svitlograf.model.WidgetSizeClass
+import app.svitlograf.widget.layout.DeviceFont
 import app.svitlograf.widget.layout.WidgetSize
 import app.svitlograf.widget.timeline.TimelineLayers
 import app.svitlograf.widget.timeline.TimelinePainter
 import app.svitlograf.widget.timeline.TimelineStyle
+import kotlinx.datetime.LocalDateTime
 
 /** Everything the widget shows at one size, as finished, localized data. */
 class WidgetState(
@@ -26,18 +31,32 @@ class WidgetState(
     companion object {
         /**
          * Applies [WidgetData.language] to [context], plans the layout for a widget [widthDp] by
-         * [heightDp] and builds the state. Asks no system service, so previews can call it.
+         * [heightDp] and builds the state. [sizeClass] is the widget's portrait size class, which
+         * decides whether the big countdown is chosen; null: the size drawn. Asks no system
+         * service, so previews can call it.
          */
-        fun create(context: Context, data: WidgetData, widthDp: Int, heightDp: Int): WidgetState {
+        fun create(
+            context: Context,
+            data: WidgetData,
+            widthDp: Int,
+            heightDp: Int,
+            sizeClass: WidgetSizeClass? = null,
+        ): WidgetState {
             val ctx = context.withLanguage(data.language)
-            val size = WidgetSize(widthDp, heightDp, ctx.resources.configuration.fontScale)
+            // A launcher draws views without a font of their own in its font, which may be bigger.
+            val fontScale = ctx.resources.configuration.fontScale * DeviceFont.scale(ctx)
+            val size = WidgetSize(widthDp, heightDp, fontScale)
+            val big = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                data.looks.look(sizeClass ?: WidgetSizeClass.of(widthDp, heightDp)) ==
+                    WidgetLook.BIG_COUNTDOWN
 
-            return Builder(ctx, WidgetPlan.create(ctx, data, size)).build()
+            return Builder(ctx, WidgetPlan.create(ctx, data, size, big)).build()
         }
 
         private const val STATUS_SP = 22f
         private const val LARGE_STATUS_SP = 30f
         private const val COUNTDOWN_SP = 14f
+        private const val BIG_LABEL_SP = 14f
         private const val LARGE_COUNTDOWN_SP = 16f
 
         /** A list row's top and bottom padding without spare height, dp. */
@@ -108,6 +127,8 @@ class WidgetState(
             // The picker's demo has no clock to count down on: it names the switch time instead.
             val counted = next?.takeUnless { plan.demo }
 
+            if (layout.bigCountdown) return bigCountdown(next, counted)
+
             return CountdownState(
                 label = when {
                     counted != null -> texts.countdownLabel(counted, layout.shortCountdownLabel)
@@ -118,6 +139,15 @@ class WidgetState(
                 textSizeSp = if (layout.largeStatus) LARGE_COUNTDOWN_SP else COUNTDOWN_SP,
             )
         }
+
+        /** A label naming the switch over a big number; the idle text alone without a switch. */
+        private fun bigCountdown(next: LocalDateTime?, counted: LocalDateTime?) = CountdownState(
+            label = next?.let(texts::nextChangeLine) ?: texts.idleText(),
+            endElapsed = counted?.let(plan::countdownEnd),
+            textSizeSp = BIG_LABEL_SP,
+            style = TimerStyle.REGULAR,
+            big = true,
+        )
 
         private fun timeline(): TimelineLayers? {
             if (!plan.configured || !layout.showTimeline) return null

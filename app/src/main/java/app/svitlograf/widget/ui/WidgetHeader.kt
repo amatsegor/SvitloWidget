@@ -3,27 +3,20 @@ package app.svitlograf.widget.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
-import androidx.glance.Image
-import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.action.Action
-import androidx.glance.action.clickable
-import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.padding
-import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.preview.ExperimentalGlancePreviewApi
 import androidx.glance.preview.Preview
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import app.svitlograf.R
 import app.svitlograf.ui.preview.WidgetColorsFakes
 import app.svitlograf.ui.preview.WidgetPreviewFrame
 import app.svitlograf.ui.preview.WidgetStateFakes
@@ -44,18 +37,7 @@ fun WidgetHeader(
         modifier = modifier.fillMaxWidth(),
     ) {
         state.badge?.let { badge ->
-            Image(
-                ImageProvider(badge.icon),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(colors.badgeContent(badge.power).provider),
-                modifier = GlanceModifier
-                    .size(46.dp)
-                    .background(
-                        ImageProvider(colors.badgeShape(badge.power)),
-                        colorFilter = colors.badgeContainer(badge.power).drawableTint,
-                    )
-                    .padding(11.dp),
-            )
+            PowerBadge(badge.power, sizeDp = 46, iconInsetDp = 11)
         }
 
         // Keeps the status's start inset when there's no badge.
@@ -74,22 +56,9 @@ fun WidgetHeader(
         }
 
         state.refreshDescription?.let { description ->
-            val buttonModifier = GlanceModifier
-                .size(40.dp)
-                .background(
-                    ImageProvider(R.drawable.shape_refresh),
-                    colorFilter = colors.pill.drawableTint,
-                )
-                .padding(10.dp)
-
             Spacer(GlanceModifier.width(8.dp))
 
-            Image(
-                ImageProvider(R.drawable.ic_refresh),
-                contentDescription = description,
-                colorFilter = ColorFilter.tint(colors.onPill.provider),
-                modifier = onRefresh?.let { buttonModifier.clickable(it) } ?: buttonModifier,
-            )
+            RefreshButton(description, sizeDp = 48, iconInsetDp = 12, onRefresh)
         }
     }
 }

@@ -6,8 +6,10 @@ import app.svitlograf.localization.AppLanguage
 import app.svitlograf.model.ChannelLink
 import app.svitlograf.model.Feed
 import app.svitlograf.model.GroupMatch
+import app.svitlograf.model.Interval
 import app.svitlograf.model.Place
 import app.svitlograf.model.Release
+import app.svitlograf.model.WidgetSizeClass
 import app.svitlograf.schedule.ScheduleCalculator
 import app.svitlograf.schedule.ScheduleFormatter
 import app.svitlograf.storage.FeedStorage
@@ -15,19 +17,28 @@ import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.sync.ChannelChecker
 import app.svitlograf.ui.UiClock
 import app.svitlograf.ui.component.ChannelSectionState
+import app.svitlograf.ui.component.LiveDebugAction
+import app.svitlograf.ui.component.LiveDebugState
 import app.svitlograf.ui.component.WidgetPreviewState
 import app.svitlograf.ui.system.AppPermission
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDateTime
 
 class MainViewModel(
     private val prefs: PreferenceStorage,
@@ -37,6 +48,11 @@ class MainViewModel(
 ) : ViewModel() {
     companion object {
         private const val PERCENT = 100
+
+        /** The loading indicator stays this long, so a fast sync doesn't make it flicker. */
+        private const val MIN_SYNCING_MS = 900L
+        private const val MILLIS_PER_MINUTE = 60_000L
+        private const val MILLIS_PER_SECOND = 1_000L
     }
 
     val state: StateFlow<MainUiState> by lazy { mutableState.asStateFlow() }
@@ -63,7 +79,6 @@ class MainViewModel(
         val language = AppLanguage.fromTag(platform.languageTag)
         val update = if (platform.updatesEnabled) platform.availableUpdate() else null
         val now = UiClock.now()
-        val channelState = place.channel?.let(prefs::channelState)
 
         mutableState.update {
             it.copy(
@@ -82,22 +97,18 @@ class MainViewModel(
                 appVersion = platform.appVersion,
                 fetchedAt = fetchedAt(),
                 lastError = prefs.lastError,
+                showLiveCountdown = platform.liveCountdownSupported,
+                liveCountdown = prefs.liveCountdown,
+                debug = debugState(),
+                showLooks = platform.widgetLooks,
                 channel = ChannelSectionState.create(
                     place = place,
-                    state = channelState,
+                    state = place.channel?.let(prefs::channelState),
                     checking = place.channel != null && checkingChannel == place.channel,
                     regions = loadedFeed?.regions.orEmpty(),
                     today = now.date,
                 ),
-                widget = WidgetPreviewState(
-                    place = place,
-                    region = region,
-                    manyPlaces = places.size > 1,
-                    fetchedAt = prefs.fetchedAt,
-                    language = language,
-                    channel = channelState,
-                    now = now,
-                ),
+                widget = WidgetPreviewState.of(place, loadedFeed, prefs, language, now),
             )
         }
     }
@@ -181,6 +192,45 @@ class MainViewModel(
         refresh()
     }
 
+    /**
+     * Switches the live countdown. Where the status bar chip needs a separate permission, the
+     * platform is asked to open its settings.
+     */
+    fun setLiveCountdown(enabled: Boolean) {
+        if (enabled == prefs.liveCountdown) return
+
+        prefs.liveCountdown = enabled
+        platform.refreshLive()
+        if (enabled && platform.canPromoteLive == false) {
+            effectChannel.trySend(MainEffect.OpenPromotionSettings)
+        }
+        refresh()
+    }
+
+    /** Chooses the look the widgets get at [size]; only the state changes, nothing reloads. */
+    fun setLook(size: WidgetSizeClass, index: Int) {
+        prefs.widgets.setAppLook(size, index)
+        platform.updateWidgets()
+        refresh()
+    }
+
+    /** Debug builds: starts or clears a fake outage for the live countdown. */
+    fun runLiveDebug(action: LiveDebugAction) {
+        if (!platform.debugTools) return
+
+        if (action == LiveDebugAction.CLEAR) {
+            prefs.debugOutage = null
+        } else {
+            prefs.debugOutage = Interval(
+                start = fromNow(action.startInMinutes),
+                end = fromNow(action.endInMinutes),
+            )
+            prefs.liveCountdown = true
+        }
+        platform.refreshLive()
+        refresh()
+    }
+
     fun setLanguage(language: AppLanguage) {
         if (language.tag == platform.languageTag) return
 
@@ -255,6 +305,46 @@ class MainViewModel(
     // order.
     init {
         refresh()
+        viewModelScope.launch { showSyncing() }
+    }
+
+    /** The loading indicator follows the sync, but stays at least [MIN_SYNCING_MS]. */
+    private suspend fun showSyncing() {
+        var shownSince: TimeMark? = null
+
+        platform.syncing.distinctUntilChanged().collectLatest { syncing ->
+            if (syncing) {
+                shownSince = TimeSource.Monotonic.markNow()
+            } else {
+                shownSince?.let { delay(MIN_SYNCING_MS.milliseconds - it.elapsedNow()) }
+            }
+            mutableState.update { it.copy(syncing = syncing) }
+        }
+    }
+
+    private fun debugState(): LiveDebugState? {
+        if (!platform.debugTools) return null
+
+        val outage = prefs.debugOutage
+
+        return LiveDebugState(
+            fakeOutage = outage?.let {
+                val day = it.start.date
+
+                "${ScheduleFormatter.time(it.start, day)}–${ScheduleFormatter.time(it.end, day)}"
+            },
+            shown = prefs.liveNotificationIds.size,
+            chipAllowed = platform.canPromoteLive,
+            exactAlarmsMissing = !platform.canScheduleExactAlarms,
+        )
+    }
+
+    /** Kyiv time [minutes] from now, down to the second. */
+    private fun fromNow(minutes: Long): LocalDateTime {
+        val nowMs = ScheduleCalculator.epochMillis(ScheduleCalculator.now())
+        val truncatedMs = nowMs / MILLIS_PER_SECOND * MILLIS_PER_SECOND
+
+        return ScheduleCalculator.fromEpochMillis(truncatedMs + minutes * MILLIS_PER_MINUTE)
     }
 
     private fun placeChanged(place: Place) {

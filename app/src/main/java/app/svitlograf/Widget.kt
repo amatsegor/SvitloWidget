@@ -5,21 +5,32 @@ import android.content.Context
 import android.content.Intent
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import app.svitlograf.alarm.AlarmScheduler
+import app.svitlograf.model.WidgetSizeClass
 import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.sync.SyncScheduler
 import app.svitlograf.widget.SvitlografWidget
+import app.svitlograf.widget.WidgetPreset
 import app.svitlograf.widget.WidgetPreviewPublisher
 import app.svitlograf.widget.WidgetUpdater
 
-/** The home-screen widget's receiver; Glance renders [SvitlografWidget] for it. */
-class Widget : GlanceAppWidgetReceiver() {
+/**
+ * The home-screen widget's receiver; Glance renders [SvitlografWidget] for it. The picker's
+ * ready-made widgets are subclasses (WidgetPresets.kt) that differ only in [preset].
+ */
+open class Widget(preset: WidgetPreset? = null) : GlanceAppWidgetReceiver() {
     companion object {
         const val ACTION_REFRESH = "app.svitlograf.REFRESH"
         const val ACTION_PINNED = "app.svitlograf.PINNED"
         const val EXTRA_PLACE = "place"
+
+        /** The size class of the look a pinned widget was added with ([WidgetSizeClass.key]). */
+        const val EXTRA_SIZE = "look_bucket"
+
+        /** The look index a pinned widget was added with. */
+        const val EXTRA_LOOK = "look"
     }
 
-    override val glanceAppWidget = SvitlografWidget()
+    override val glanceAppWidget = SvitlografWidget(preset)
 
     override fun onUpdate(ctx: Context, widgetManager: AppWidgetManager, widgetIds: IntArray) {
         super.onUpdate(ctx, widgetManager, widgetIds)
@@ -43,6 +54,7 @@ class Widget : GlanceAppWidgetReceiver() {
 
         SyncScheduler.schedulePeriodic(ctx)
         SyncScheduler.now(ctx)
+        WidgetPreviewPublisher.refresh(ctx)
     }
 
     override fun onReceive(ctx: Context, intent: Intent) {
@@ -62,22 +74,41 @@ class Widget : GlanceAppWidgetReceiver() {
         }
     }
 
-    /** Result of requestPinAppWidget from the app: binds the new widget to the chosen address. */
+    /**
+     * Result of requestPinAppWidget from the app: binds the new widget to the chosen address and
+     * gives it the look it was added with. Redraws only when something changed.
+     */
     private fun bindPinnedWidget(ctx: Context, intent: Intent) {
         val widgetId = intent.getIntExtra(
             AppWidgetManager.EXTRA_APPWIDGET_ID,
             AppWidgetManager.INVALID_APPWIDGET_ID,
         )
-        val placeId = intent.getIntExtra(EXTRA_PLACE, -1)
+        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+
         val prefs = PreferenceStorage(ctx)
+        val placeId = intent.getIntExtra(EXTRA_PLACE, -1)
+        var changed = false
 
         // The launcher may also show the config screen; whatever was picked there wins.
-        if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID &&
-            placeId > 0 &&
-            !prefs.isBound(widgetId)
-        ) {
+        if (placeId > 0 && !prefs.isBound(widgetId)) {
             prefs.bindWidget(widgetId, placeId)
-            WidgetUpdater.update(ctx, widgetId, goAsync())
+            changed = true
         }
+
+        changed = pinLook(prefs, widgetId, intent) || changed
+
+        if (changed) WidgetUpdater.update(ctx, widgetId, goAsync())
+    }
+
+    /** Stores the look a pinned widget was added with; whether that changed what it shows. */
+    private fun pinLook(prefs: PreferenceStorage, widgetId: Int, intent: Intent): Boolean {
+        val size = intent.getStringExtra(EXTRA_SIZE)?.let(WidgetSizeClass::fromKey) ?: return false
+        val look = intent.getIntExtra(EXTRA_LOOK, -1).takeIf { it >= 0 } ?: return false
+
+        val changed = prefs.widgets.widgetLook(widgetId, size) != look
+        prefs.widgets.setWidgetLook(widgetId, size, look)
+        prefs.widgets.markSeeded(widgetId)
+
+        return changed
     }
 }

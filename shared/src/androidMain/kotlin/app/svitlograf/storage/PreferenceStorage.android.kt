@@ -9,9 +9,9 @@ fun PreferenceStorage(ctx: Context): PreferenceStorage {
 
     return PreferenceStorage(
         settings = SharedPreferencesSettings(preferences),
-        legacyReminderCodes = {
+        legacyIntSet = { key ->
             preferences
-                .getStringSet(PreferenceStorage.LEGACY_REMINDER_CODES, emptySet())
+                .getStringSet(key, emptySet())
                 .orEmpty()
                 .mapNotNull { it.toIntOrNull() }
                 .toSet()

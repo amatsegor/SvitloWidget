@@ -8,6 +8,7 @@ import app.svitlograf.model.ChannelState
 import app.svitlograf.model.DaySlots
 import app.svitlograf.model.Place
 import app.svitlograf.model.Region
+import app.svitlograf.model.WidgetLooks
 import app.svitlograf.schedule.ScheduleCalculator
 import app.svitlograf.storage.FeedStorage
 import app.svitlograf.storage.PreferenceStorage
@@ -46,17 +47,30 @@ class WidgetData(
      * switch without a live countdown, which would mean nothing there.
      */
     val demo: Boolean = false,
+    /** The look chosen at each size; only Android 12+ draws looks. */
+    val looks: WidgetLooks = WidgetLooks(),
 ) {
     companion object {
-        /** What the app's widget preview of [preview] shows. */
-        fun of(preview: WidgetPreviewState) = WidgetData(
+        /**
+         * What the app's widget preview of [preview] shows, in [language] (the preview's own by
+         * default: the application context may not follow the app's language below Android 13).
+         */
+        fun of(
+            preview: WidgetPreviewState,
+            language: AppLanguage = preview.language,
+        ) = WidgetData(
             place = preview.place,
             region = preview.region,
             manyPlaces = preview.manyPlaces,
             fetchedAt = preview.fetchedAt,
-            language = preview.language,
+            language = language,
             channel = preview.channel,
             now = preview.now,
+            // The preview was built at preview.now and may be composed later, e.g. a pager page
+            // scrolled to: its countdown must still run to the switch, not from this moment.
+            elapsedNow = SystemClock.elapsedRealtime() -
+                ScheduleCalculator.millisBetween(preview.now, ScheduleCalculator.now()),
+            looks = preview.looks,
         )
 
         fun from(
@@ -65,6 +79,7 @@ class WidgetData(
             region: Region?,
             language: AppLanguage,
             now: LocalDateTime = ScheduleCalculator.now(),
+            looks: WidgetLooks = prefs.widgets.looks(),
         ) = WidgetData(
             place,
             region,
@@ -73,6 +88,7 @@ class WidgetData(
             language = language,
             channel = place?.channel?.let(prefs::channelState),
             now = now,
+            looks = looks,
         )
 
         /** What the placed widget [widgetId] shows now, from the saved settings and feed. */
@@ -81,7 +97,16 @@ class WidgetData(
             val place = prefs.placeForWidget(widgetId)
             val region = FeedStorage(ctx).load()?.region(place?.region)
 
-            return from(prefs, place, region, LanguageManager.selected(ctx))
+            // A widget from a picker preset takes the preset's look the first time it loads.
+            WidgetPreset.seed(ctx, prefs, widgetId)
+
+            return from(
+                prefs,
+                place,
+                region,
+                LanguageManager.selected(ctx),
+                looks = prefs.widgets.looks(widgetId),
+            )
         }
 
         /**
@@ -91,6 +116,7 @@ class WidgetData(
         fun demo(
             language: AppLanguage,
             today: LocalDate = ScheduleCalculator.now().date,
+            looks: WidgetLooks = WidgetLooks(),
         ): WidgetData {
             val now = today.atTime(DEMO_HOUR, 0)
             val region = Region(
@@ -115,7 +141,29 @@ class WidgetData(
                 channel = null,
                 now = now,
                 demo = true,
+                looks = looks,
             )
+        }
+
+        /**
+         * What the picker's generated previews show for [preset] (null: the base widget): the
+         * selected address's schedule, or the demo when no address has one yet. A preset's look
+         * replaces the app's at its size.
+         */
+        fun forPicker(ctx: Context, preset: WidgetPreset?): WidgetData {
+            val prefs = PreferenceStorage(ctx)
+            val language = LanguageManager.selected(ctx)
+            val place = prefs.place(prefs.selectedPlace)
+            val region = FeedStorage(ctx).load()?.region(place?.region)
+            val looks = prefs.widgets.looks().let { appLooks ->
+                preset?.let { appLooks.with(it.sizeClass, it.lookIndex) } ?: appLooks
+            }
+
+            return if (place != null && place.configured && region != null) {
+                from(prefs, place, region, language, looks = looks)
+            } else {
+                demo(language, looks = looks)
+            }
         }
 
         private const val DEMO_REGION = "demo"

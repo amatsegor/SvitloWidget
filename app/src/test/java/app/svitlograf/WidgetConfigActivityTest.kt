@@ -13,6 +13,8 @@ import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import app.svitlograf.localization.AppLanguage
 import app.svitlograf.localization.LanguageManager
+import app.svitlograf.storage.PreferenceStorage
+import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,6 +58,20 @@ class WidgetConfigActivityTest {
         assertTrue(texts(activity).contains("Яку адресу показувати у віджеті?"))
     }
 
+    @Test fun offersTheLookPickerWithDoneWhereLooksAreAvailable() {
+        val prefs = PreferenceStorage(ctx)
+        prefs.updatePlace(prefs.places.first().copy(region = "odeska-oblast", group = "2.1"))
+        val sampleJson = javaClass.getResource("/sample.json")!!.readText()
+        File(ctx.filesDir, "feed.json").writeText(sampleJson)
+
+        val activity = launch(configureIntent(WIDGET_ID)).get()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val shown = texts(activity)
+        assertTrue(shown.contains("Готово"))
+        assertTrue(shown.contains("Вигляд віджета"))
+    }
+
     @Test fun withoutIdFinishes() {
         val activity = launch(configureIntent()).get()
 
@@ -83,6 +99,7 @@ class WidgetConfigActivityTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertTrue(texts(activity).contains("Which address should this widget show?"))
+        assertFalse(texts(activity).contains("Done"))
     }
 
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()

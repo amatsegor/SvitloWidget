@@ -7,6 +7,7 @@ import app.svitlograf.R
 import app.svitlograf.model.Power
 import app.svitlograf.model.PowerSnapshot
 import app.svitlograf.schedule.ScheduleCalculator
+import app.svitlograf.widget.layout.DeviceFont
 import app.svitlograf.widget.layout.WidgetContent
 import app.svitlograf.widget.layout.WidgetLayout
 import app.svitlograf.widget.layout.WidgetLayoutPlanner
@@ -37,8 +38,16 @@ class WidgetPlan private constructor(
          */
         const val LINE_TEXT_SP = 12.5f
 
-        /** [ctx] is already localized; [size] is the whole widget's, with the font scale. */
-        fun create(ctx: Context, data: WidgetData, size: WidgetSize): WidgetPlan {
+        /**
+         * [ctx] is already localized; [size] is the whole widget's, with the font scale. With
+         * [bigCountdown] the countdown takes the big look's room.
+         */
+        fun create(
+            ctx: Context,
+            data: WidgetData,
+            size: WidgetSize,
+            bigCountdown: Boolean = false,
+        ): WidgetPlan {
             val snapshot = PowerSnapshot.build(data.region, data.place?.group, data.now)
             val texts = WidgetTexts(ctx, data, snapshot)
             val upcomingRows = if (data.configured) {
@@ -49,7 +58,7 @@ class WidgetPlan private constructor(
 
             val layout = WidgetLayoutPlanner.choose(
                 size,
-                content(ctx, size.contentWidthDp, texts, upcomingRows),
+                content(ctx, size.contentWidthDp, texts, upcomingRows, bigCountdown),
             )
 
             return WidgetPlan(data, snapshot, texts, upcomingRows, size.contentWidthDp, layout)
@@ -61,6 +70,7 @@ class WidgetPlan private constructor(
             contentWidthDp: Int,
             texts: WidgetTexts,
             upcomingRows: List<UpcomingRow>,
+            bigCountdown: Boolean,
         ): WidgetContent {
             val counter = TextLineCounter(ctx, contentWidthDp)
 
@@ -68,6 +78,7 @@ class WidgetPlan private constructor(
                 intervalLines = texts.intervalLines.map(counter::lineCount),
                 alertLines = texts.emergencyBanner?.let(counter::lineCount) ?: 0,
                 upcomingCount = upcomingRows.size,
+                bigCountdown = bigCountdown,
             )
         }
     }
@@ -124,6 +135,7 @@ class WidgetPlan private constructor(
         private val density = ctx.resources.displayMetrics.density
         // `also`, not `apply`: inside `apply`, `density` would be TextPaint's own field.
         private val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).also {
+            it.typeface = DeviceFont.typeface(ctx)
             it.textSize = LINE_TEXT_SP * density * ctx.resources.configuration.fontScale
         }
         private val textWidthPx = (contentWidthDp * density).toInt().coerceAtLeast(1)

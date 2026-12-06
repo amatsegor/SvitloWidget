@@ -31,7 +31,7 @@ fun PlaceEditor(state: PlaceEditorState, actions: PlaceEditorActions) {
         }
     )
 
-    LocalWidgetPreview.current(state.widget, Modifier.padding(top = 12.dp))
+    WidgetPreviewBox(state.widget, state.syncing, Modifier.padding(top = 12.dp))
 
     PlaceSection(
         state = state.section,

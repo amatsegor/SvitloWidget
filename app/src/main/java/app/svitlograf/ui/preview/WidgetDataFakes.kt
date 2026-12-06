@@ -3,6 +3,7 @@ package app.svitlograf.ui.preview
 import app.svitlograf.localization.AppLanguage
 import app.svitlograf.model.ChannelState
 import app.svitlograf.model.Region
+import app.svitlograf.model.WidgetLooks
 import app.svitlograf.ui.preview.PreviewFakes.day
 import app.svitlograf.ui.preview.PreviewFakes.now
 import app.svitlograf.ui.preview.PreviewFakes.tomorrow
@@ -85,6 +86,20 @@ object WidgetDataFakes {
         language = AppLanguage.SYSTEM,
         channel = null,
         now = now,
+    )
+
+    /** [data] with its widget showing [looks]. */
+    fun withLooks(data: WidgetData, looks: WidgetLooks) = WidgetData(
+        place = data.place,
+        region = data.region,
+        manyPlaces = data.manyPlaces,
+        fetchedAt = data.fetchedAt,
+        language = data.language,
+        channel = data.channel,
+        now = data.now,
+        elapsedNow = data.elapsedNow,
+        demo = data.demo,
+        looks = looks,
     )
 
     /** The home address in [region], fetched [FETCHED_MINUTES_AGO] minutes ago. */

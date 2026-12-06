@@ -51,6 +51,22 @@ object Notifier {
             ).apply { description = ctx.getString(R.string.ch_remind_desc) },
         )
 
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_LIVE,
+                ctx.getString(R.string.ch_live),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = ctx.getString(R.string.ch_live_desc)
+                setSound(null, null)
+                enableVibration(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            },
+        )
+        // Early builds had it on a low-importance channel, which Android hides on the lock
+        // screen; a channel's importance can't be raised, so it moved to a new id.
+        manager.deleteNotificationChannel(OLD_CHANNEL_LIVE)
+
         if (UpdateManager.enabled) {
             manager.createNotificationChannel(
                 NotificationChannel(
@@ -151,6 +167,17 @@ object Notifier {
         post(ctx, Message(CHANNEL_REMINDERS, ID_REMINDER + placeId, title, body, placeId))
     }
 
+    /** Posts an ongoing live countdown; false when notifications are off. */
+    fun live(context: Context, id: Int, notification: Notification): Boolean {
+        val ctx = context.localized()
+        if (!canPost(ctx)) return false
+
+        createChannels(ctx)
+        ctx.getSystemService(NotificationManager::class.java).notify(id, notification)
+
+        return true
+    }
+
     fun updateAvailable(context: Context, versionName: String) {
         val ctx = context.localized()
         val title = ctx.getString(R.string.notif_update_title, versionName)
@@ -161,6 +188,13 @@ object Notifier {
         )
     }
 
+    /**
+     * The live countdown's channel: default importance but no sound or vibration, so it shows on
+     * the lock screen without alerting; the reminder's channel is the one that alerts.
+     */
+    const val CHANNEL_LIVE = "live_countdown"
+
+    private const val OLD_CHANNEL_LIVE = "live"
     private const val CHANNEL_CHANGES = "changes"
     private const val CHANNEL_REMINDERS = "reminders"
     private const val CHANNEL_UPDATES = "updates"

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -29,18 +30,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
 import androidx.glance.appwidget.GlanceRemoteViews
-import kotlinx.coroutines.runBlocking
 import app.svitlograf.R
 import app.svitlograf.localization.AppLanguage
+import app.svitlograf.model.WidgetSizeClass
 import app.svitlograf.ui.preview.PlatformViewsContext
 import app.svitlograf.ui.preview.WidgetDataFakes
 import app.svitlograf.ui.theme.SvitlografTheme
 import app.svitlograf.widget.WidgetClicks
 import app.svitlograf.widget.WidgetData
 import app.svitlograf.widget.ui.WidgetScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 /**
- * The home-screen widget showing [data], at full width and a launcher cell's height. Its
+ * The home-screen widget showing [data], at full width and a launcher cell's height; with a
+ * [sizeClass], at that class's preview size and without taps, for the look previews. Its
  * RemoteViews are composed by Glance for the measured size and rebuilt when [data], the width or
  * the app language changes. Taps open the app or refresh, as on the home screen. Android Studio
  * previews (layoutlib) run no effects, so there the widget is composed right away, as Glance's own
@@ -48,7 +53,11 @@ import app.svitlograf.widget.ui.WidgetScreen
  */
 @OptIn(ExperimentalGlanceRemoteViewsApi::class)
 @Composable
-fun WidgetPreview(data: WidgetData, modifier: Modifier = Modifier) {
+fun WidgetPreview(
+    data: WidgetData,
+    sizeClass: WidgetSizeClass? = null,
+    modifier: Modifier = Modifier,
+) {
     val inspection = LocalInspectionMode.current
     // The application context, as the home-screen widget is built from; previews have only theirs.
     val ctx = LocalContext.current.let { context ->
@@ -56,20 +65,27 @@ fun WidgetPreview(data: WidgetData, modifier: Modifier = Modifier) {
     }
     val language = AppLanguage.ofTexts(LocalLocale.current.platformLocale.language)
     val glance = remember { GlanceRemoteViews() }
-    val clicks = remember(data, inspection) {
-        if (inspection) {
+    val clicks = remember(data, inspection, sizeClass) {
+        if (inspection || sizeClass != null) {
             null
         } else {
             WidgetClicks.create(ctx, data.place?.id, AppWidgetManager.INVALID_APPWIDGET_ID)
         }
     }
-
-    BoxWithConstraints(
-        modifier
+    val sizing = if (sizeClass == null) {
+        Modifier
             .fillMaxWidth()
             .height(HEIGHT_DP.dp)
-    ) {
-        val size = DpSize(maxWidth.value.toInt().dp, HEIGHT_DP.dp)
+    } else {
+        Modifier.requiredSize(sizeClass.previewWidthDp.dp, sizeClass.previewHeightDp.dp)
+    }
+
+    BoxWithConstraints(modifier.then(sizing)) {
+        val size = if (sizeClass == null) {
+            DpSize(maxWidth.value.toInt().dp, HEIGHT_DP.dp)
+        } else {
+            DpSize(sizeClass.previewWidthDp.dp, sizeClass.previewHeightDp.dp)
+        }
         val views = if (inspection) {
             remember(data, size, language) {
                 runBlocking {
@@ -78,7 +94,11 @@ fun WidgetPreview(data: WidgetData, modifier: Modifier = Modifier) {
             }
         } else {
             produceState<RemoteViews?>(initialValue = null, data, size, language) {
-                value = glance.compose(ctx, size) { WidgetScreen(data, clicks) }.remoteViews
+                // Composing (masks, text fitting) keeps the caller's dispatcher: off the main
+                // thread, or a screen of previews would stall input.
+                value = withContext(Dispatchers.Default) {
+                    glance.compose(ctx, size) { WidgetScreen(data, clicks) }.remoteViews
+                }
             }.value
         }
 
@@ -170,3 +190,13 @@ private fun WidgetPreviewNotSetPreview() = SvitlografTheme {
     }
 }
 
+@Preview(name = "Light")
+@Preview(name = "Dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun WidgetPreviewSizedPreview() = SvitlografTheme {
+    Surface {
+        Column(Modifier.padding(16.dp)) {
+            WidgetPreview(WidgetDataFakes.configured, sizeClass = WidgetSizeClass.S22)
+        }
+    }
+}

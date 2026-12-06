@@ -7,14 +7,20 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import app.svitlograf.model.DaySlots
 import app.svitlograf.model.Place
+import app.svitlograf.model.WidgetSizeClass
 import app.svitlograf.storage.FeedStorage
 import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.sync.ChannelChecker
 import app.svitlograf.sync.ChannelFetcher
 import app.svitlograf.ui.component.ChannelSectionState
 import app.svitlograf.ui.component.ChannelStatus
+import app.svitlograf.ui.component.LiveDebugAction
 import java.io.File
+import java.time.Duration
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -231,6 +237,92 @@ class MainViewModelTest {
         assertEquals("boom", viewModel.state.value.lastError)
     }
 
+    @Test fun liveSwitchStoresTheChoiceAndRefreshesTheCountdown() {
+        val platform = FakePlatform(real, canPromoteLive = true)
+        val model = viewModelOn(platform)
+
+        model.setLiveCountdown(true)
+        idle()
+
+        assertTrue(prefs.liveCountdown)
+        assertTrue(model.state.value.liveCountdown)
+        assertEquals(1, platform.liveRefreshes)
+        assertNoEffectBefore(model, MainEffect.BadChannelLink)
+    }
+
+    @Test fun liveSwitchOpensPromotionSettingsOnlyWhenTheChipIsOff() {
+        val model = viewModelOn(FakePlatform(real, canPromoteLive = false))
+
+        model.setLiveCountdown(true)
+
+        assertEquals(MainEffect.OpenPromotionSettings, firstEffect(model))
+    }
+
+    @Test fun lookIsStoredAndTheWidgetsAreUpdated() {
+        val platform = FakePlatform(real)
+        val model = viewModelOn(platform)
+
+        model.setLook(WidgetSizeClass.S22, 2)
+        idle()
+
+        assertEquals(2, storedInt("look_22"))
+        assertEquals(1, platform.widgetUpdates)
+        assertEquals(2, model.state.value.widget.looks.index(WidgetSizeClass.S22))
+    }
+
+    @Test fun liveDebugIsIgnoredWithoutDebugTools() {
+        val platform = FakePlatform(real, debugTools = false)
+        val model = viewModelOn(platform)
+
+        model.runLiveDebug(LiveDebugAction.NOW)
+        idle()
+
+        assertNull(prefs.debugOutage)
+        assertFalse(prefs.liveCountdown)
+        assertEquals(0, platform.liveRefreshes)
+        assertNull(model.state.value.debug)
+    }
+
+    @Test fun liveDebugSetsAndClearsTheFakeOutage() {
+        val platform = FakePlatform(real, debugTools = true)
+        val model = viewModelOn(platform)
+
+        model.runLiveDebug(LiveDebugAction.SOON)
+        idle()
+
+        val outage = prefs.debugOutage!!
+        assertTrue(outage.start < outage.end)
+        assertTrue(prefs.liveCountdown)
+        assertNotNull(model.state.value.debug!!.fakeOutage)
+
+        model.runLiveDebug(LiveDebugAction.CLEAR)
+        idle()
+
+        assertNull(prefs.debugOutage)
+        assertNull(model.state.value.debug!!.fakeOutage)
+        assertEquals(2, platform.liveRefreshes)
+    }
+
+    @Test fun syncingStaysOnAtLeastTheMinimumTime() {
+        val syncing = MutableStateFlow(false)
+        val model = viewModelOn(FakePlatform(real, syncing = syncing))
+        idle()
+
+        syncing.value = true
+        idle()
+
+        assertTrue(model.state.value.syncing)
+
+        syncing.value = false
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(SYNC_STILL_SHOWN_MS))
+
+        assertTrue(model.state.value.syncing)
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(SYNC_DONE_MS))
+
+        assertFalse(model.state.value.syncing)
+    }
+
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
     private lateinit var prefs: PreferenceStorage
     private lateinit var viewModel: MainViewModel
@@ -258,7 +350,30 @@ class MainViewModelTest {
                 """"schedule":{"1.1":{"2026-11-04":{$slots}}}}]}"""
         }
 
+    private val real: MainPlatform get() = AndroidMainPlatform(ctx as Application)
+
+    private fun viewModelOn(platform: MainPlatform) = MainViewModel(
+        prefs = PreferenceStorage(ctx),
+        feedStorage = FeedStorage(ctx),
+        platform = platform,
+        channels = ChannelChecker(PreferenceStorage(ctx), FeedStorage(ctx), fetcher),
+    )
+
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun firstEffect(model: MainViewModel): MainEffect =
+        runBlocking { withTimeout(EFFECT_TIMEOUT_MS) { model.effects.first() } }
+
+    /** Effects arrive in order: provokes [expected] and checks nothing came before it. */
+    private fun assertNoEffectBefore(model: MainViewModel, expected: MainEffect) {
+        model.attachChannel("привіт")
+
+        assertEquals(expected, firstEffect(model))
+    }
+
+    private fun storedInt(key: String): Int = ctx
+        .getSharedPreferences(PreferenceStorage.NAME, Context.MODE_PRIVATE)
+        .getInt(key, -1)
 
     /** The check runs on Dispatchers.IO, so wait for it between main looper turns. */
     private fun idleUntil(done: () -> Boolean) {
@@ -275,6 +390,25 @@ class MainViewModelTest {
     private fun storedPlaces(): String? = ctx
         .getSharedPreferences(PreferenceStorage.NAME, Context.MODE_PRIVATE)
         .getString("places", null)
+
+    /** The real platform, with the parts a test decides and the calls it counts replaced. */
+    private class FakePlatform(
+        real: MainPlatform,
+        override val canPromoteLive: Boolean? = null,
+        override val debugTools: Boolean = false,
+        override val syncing: Flow<Boolean> = flowOf(false),
+    ) : MainPlatform by real {
+        var liveRefreshes = 0
+        var widgetUpdates = 0
+
+        override fun refreshLive() {
+            liveRefreshes++
+        }
+
+        override fun updateWidgets() {
+            widgetUpdates++
+        }
+    }
 
     private class FakeChannelFetcher : ChannelFetcher {
         var result: ChannelFetcher.Result = ChannelFetcher.Result.Failed("not set")
@@ -293,5 +427,9 @@ class MainViewModelTest {
         const val EFFECT_TIMEOUT_MS = 1_000L
         const val IDLE_TRIES = 100
         const val IDLE_SLEEP_MS = 20L
+
+        /** Under the 900 ms the indicator stays, allowing for the real time the test took. */
+        const val SYNC_STILL_SHOWN_MS = 300L
+        const val SYNC_DONE_MS = 1_000L
     }
 }

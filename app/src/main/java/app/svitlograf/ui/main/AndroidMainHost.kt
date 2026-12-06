@@ -1,6 +1,7 @@
 package app.svitlograf.ui.main
 
 import androidx.appcompat.app.AppCompatActivity
+import app.svitlograf.model.WidgetSizeClass
 import app.svitlograf.storage.FeedStorage
 import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.sync.ChannelChecker
@@ -18,9 +19,12 @@ import kotlinx.coroutines.flow.Flow
 class AndroidMainHost(
     private val activity: AppCompatActivity,
     private val mapNavigator: ChannelMapNavigator,
+    override val shortcuts: Flow<AppShortcut>,
 ) : MainHost {
     override val channelLinks: Flow<String>
         get() = mapNavigator.channelLinks
+
+    override val usesSnackbars: Boolean = true
 
     override fun createViewModel(): MainViewModel {
         val app = activity.application
@@ -37,7 +41,8 @@ class AndroidMainHost(
 
     override fun handle(effect: MainEffect) = MainEffectHandler(activity).handle(effect)
 
-    override fun pinWidget(placeId: Int) = activity.pinWidget(placeId)
+    override fun pinWidget(placeId: Int, size: WidgetSizeClass?, lookIndex: Int?): Boolean =
+        activity.pinWidget(placeId, size, lookIndex)
 
     override fun allow(permission: AppPermission) = when (permission) {
         AppPermission.NOTIFICATIONS -> activity.openNotificationSettings()

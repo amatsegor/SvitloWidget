@@ -10,7 +10,6 @@ import android.os.LocaleList
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.core.animation.doOnEnd
 import androidx.core.graphics.drawable.toDrawable
@@ -23,24 +22,26 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import app.svitlograf.alarm.AlarmScheduler
 import app.svitlograf.localization.LanguageManager
+import app.svitlograf.notification.LiveCountdown
 import app.svitlograf.notification.Notifier
+import app.svitlograf.shortcut.AppShortcuts
 import app.svitlograf.storage.FeedStorage
 import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.sync.SyncScheduler
 import app.svitlograf.ui.channelmap.ChannelMapScreen
 import app.svitlograf.ui.component.ChannelMap
-import app.svitlograf.ui.component.LocalWidgetPreview
-import app.svitlograf.ui.component.WidgetPreview
+import app.svitlograf.ui.component.WidgetPreviewProvider
 import app.svitlograf.ui.main.AndroidMainHost
+import app.svitlograf.ui.main.AppShortcut
 import app.svitlograf.ui.main.MainScreen
 import app.svitlograf.ui.navigation.ChannelMapDestination
 import app.svitlograf.ui.navigation.ChannelMapNavigator
 import app.svitlograf.ui.navigation.MainDestination
 import app.svitlograf.ui.theme.SvitlografTheme
-import app.svitlograf.widget.WidgetData
 import app.svitlograf.widget.WidgetPreviewPublisher
 import app.svitlograf.widget.WidgetUpdater
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 
 /**
  * The app's Compose host (settings screen). The widget address picker is [WidgetConfigActivity].
@@ -71,14 +72,7 @@ class MainActivity : AppCompatActivity() {
 
         setContent {
             SvitlografTheme {
-                CompositionLocalProvider(
-                    LocalWidgetPreview provides { preview, modifier ->
-                        WidgetPreview(
-                            data = remember(preview) { WidgetData.of(preview) },
-                            modifier = modifier,
-                        )
-                    },
-                ) {
+                WidgetPreviewProvider {
                     val backStack = rememberNavBackStack(MainDestination)
                     val mapNavigator = remember(backStack) {
                         ChannelMapNavigator(backStack, channelLinks)
@@ -93,7 +87,13 @@ class MainActivity : AppCompatActivity() {
                         entryProvider = entryProvider {
                             entry<MainDestination> {
                                 MainScreen(
-                                    remember { AndroidMainHost(this@MainActivity, mapNavigator) },
+                                    remember {
+                                        AndroidMainHost(
+                                            activity = this@MainActivity,
+                                            mapNavigator = mapNavigator,
+                                            shortcuts = shortcuts.receiveAsFlow(),
+                                        )
+                                    },
                                 )
                             }
                             entry<ChannelMapDestination> {
@@ -119,7 +119,15 @@ class MainActivity : AppCompatActivity() {
         // Language may have changed: refresh channel names and the home-screen widgets.
         Notifier.createChannels(this)
         WidgetUpdater.updateAll(this)
+        LiveCountdown.refresh(this)
+        AppShortcuts.update(this)
         AlarmScheduler.reschedule(this)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // What the picker's previews show may have changed in the app.
+        WidgetPreviewPublisher.refresh(this)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -148,12 +156,17 @@ class MainActivity : AppCompatActivity() {
     /** Channel links for the settings: shared to the app or picked on the map. */
     private val channelLinks = Channel<String>(Channel.UNLIMITED)
 
+    /** Shortcut-menu actions for the screen to carry out. */
+    private val shortcuts = Channel<AppShortcut>(Channel.UNLIMITED)
+
     private fun handleIntent(intent: Intent) {
-        if (intent.action == Intent.ACTION_SEND) {
+        when (intent.action) {
             // A channel link shared from Telegram, for the selected address.
-            channelLinks.trySend(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
-        } else {
-            selectPlaceFromIntent(intent)
+            Intent.ACTION_SEND ->
+                channelLinks.trySend(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
+            AppShortcuts.ACTION_REFRESH -> shortcuts.trySend(AppShortcut.REFRESH)
+            AppShortcuts.ACTION_MAP -> shortcuts.trySend(AppShortcut.MAP)
+            else -> selectPlaceFromIntent(intent)
         }
     }
 

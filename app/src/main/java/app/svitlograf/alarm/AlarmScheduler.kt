@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import app.svitlograf.AlarmReceiver
+import app.svitlograf.BuildConfig
 import app.svitlograf.alert.ReminderPlanner
 import app.svitlograf.model.Feed
 import app.svitlograf.model.FollowedSchedule
@@ -35,7 +36,7 @@ object AlarmScheduler {
         val now = ScheduleCalculator.now().toJavaLocalDateTime()
         val places = prefs.places
 
-        scheduleWidgetTick(ctx, feed, places, now)
+        scheduleWidgetTick(ctx, prefs, feed, places, now)
         scheduleReminders(ctx, prefs, feed, places, now)
     }
 
@@ -74,10 +75,16 @@ object AlarmScheduler {
     private const val REMIND_REQUEST_BASE = 10_000
     private const val MIDNIGHT_DELAY_S = 5L
     private const val LATE_DELAY_S = 2L
+    private const val LIVE_TICK_MINUTES = 5L
 
-    /** Widget refresh at the earliest on/off switch of any place, or just after midnight. */
+    /**
+     * Widget refresh at the earliest on/off switch of any place, or just after midnight. While a
+     * live countdown is shown it also comes every few minutes, to move its progress; in debug
+     * builds the fake outage's start and end are ticks too.
+     */
     private fun scheduleWidgetTick(
         ctx: Context,
+        prefs: PreferenceStorage,
         feed: Feed?,
         places: List<Place>,
         now: LocalDateTime,
@@ -95,7 +102,22 @@ object AlarmScheduler {
                 ?.plusSeconds(1)
         }
 
-        setAlarm(ctx, (switches + midnight).min(), pendingIntent(ctx, TICK_REQUEST, ACTION_TICK))
+        val liveTick = now.plusMinutes(LIVE_TICK_MINUTES).takeIf {
+            prefs.liveNotificationIds.isNotEmpty()
+        }
+        val debugTicks = debugOutageTicks(prefs).filter { it.isAfter(now) }
+        val ticks = switches + midnight + debugTicks + listOfNotNull(liveTick)
+
+        setAlarm(ctx, ticks.min(), pendingIntent(ctx, TICK_REQUEST, ACTION_TICK))
+    }
+
+    /** The fake outage's start and just after its end; debug builds only. */
+    private fun debugOutageTicks(prefs: PreferenceStorage): List<LocalDateTime> {
+        val outage = prefs.debugOutage?.takeIf { BuildConfig.DEBUG } ?: return emptyList()
+
+        return listOf(outage.start, outage.end).map {
+            it.toJavaLocalDateTime().plusSeconds(1)
+        }
     }
 
     /** One reminder alarm per followed schedule, keyed by the smallest place id that follows it. */

@@ -12,7 +12,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 
 @Composable
-actual fun ScreenScaffold(title: String, content: @Composable (PaddingValues) -> Unit) {
+actual fun ScreenScaffold(
+    title: String,
+    snackbarHost: @Composable () -> Unit,
+    content: @Composable (PaddingValues) -> Unit,
+) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
@@ -22,6 +26,7 @@ actual fun ScreenScaffold(title: String, content: @Composable (PaddingValues) ->
                 scrollBehavior = scrollBehavior
             )
         },
+        snackbarHost = snackbarHost,
         contentWindowInsets = WindowInsets.safeDrawing,
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         content = content,

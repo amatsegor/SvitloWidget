@@ -1,6 +1,7 @@
 package app.svitlograf.ui.theme
 
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -55,6 +56,8 @@ internal actual fun colorScheme(dark: Boolean): ColorScheme {
 @Composable
 internal actual fun powerColors(dark: Boolean): PowerColors =
     if (dark) PowerColors.dark else PowerColors.light
+
+internal actual fun typography(): Typography = Typography()
 
 /** A light accent needs dark text on it, a dark one light text. */
 private const val ACCENT_LUMINANCE_LIMIT = 0.5f

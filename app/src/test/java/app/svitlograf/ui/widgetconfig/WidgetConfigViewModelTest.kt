@@ -9,6 +9,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import app.svitlograf.Widget
 import app.svitlograf.model.Place
 import app.svitlograf.model.Power
+import app.svitlograf.model.WidgetSizeClass
 import app.svitlograf.storage.FeedStorage
 import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.ui.UiClock
@@ -124,16 +125,123 @@ class WidgetConfigViewModelTest {
         assertEquals(Place.MAX, prefs.places.size)
     }
 
+    @Test fun selectingConfiguredPlaceOnlySelectsIt() {
+        configureFirstPlace()
+        val other = prefs.addPlace(name = "Мама")
+        prefs.updatePlace(other.copy(region = "odeska-oblast", group = "2.2"))
+        val viewModel = createViewModel(looksAvailable = true)
+
+        assertEquals(prefs.places.first().id, viewModel.state.value.selected)
+
+        val result = viewModel.select(other.id)
+
+        assertNull(result)
+        assertEquals(other.id, viewModel.state.value.selected)
+        assertEquals(other.id, viewModel.state.value.preview?.place?.id)
+        assertFalse(prefs.isBound(widgetId))
+    }
+
+    @Test fun selectingUnconfiguredPlaceFinishesAndOpensApp() {
+        configureFirstPlace()
+        val empty = prefs.addPlace(name = "Мама")
+
+        val result = createViewModel(looksAvailable = true).select(empty.id)
+
+        assertEquals(WidgetConfigResult(empty.id, openApp = true), result)
+        assertEquals(empty.id, prefs.selectedPlace)
+        assertTrue(prefs.isBound(widgetId))
+    }
+
+    @Test fun selectingWithoutLooksChoosesLikeBefore() {
+        configureFirstPlace()
+        val firstId = prefs.places.first().id
+        val viewModel = createViewModel(looksAvailable = false)
+
+        val result = viewModel.select(firstId)
+
+        assertEquals(WidgetConfigResult(firstId, openApp = false), result)
+        assertTrue(prefs.isBound(widgetId))
+        assertFalse(viewModel.state.value.pickLooks)
+        assertNull(viewModel.state.value.preview)
+        assertTrue(viewModel.state.value.rows.isEmpty())
+    }
+
+    @Test fun rowsStartWithTheCurrentSizeAndShowStoredLooks() {
+        configureFirstPlace()
+        prefs.widgets.setWidgetLook(widgetId, WidgetSizeClass.S41, 1)
+
+        val rows = createViewModel(looksAvailable = true, currentSize = WidgetSizeClass.S42)
+            .state.value.rows
+
+        assertEquals(WidgetSizeClass.entries.size, rows.size)
+        assertEquals(WidgetSizeClass.S42, rows.first().size)
+        assertTrue(rows.first().current)
+        assertEquals(1, rows.single { it.size == WidgetSizeClass.S41 }.picked)
+        assertNull(rows.single { it.size == WidgetSizeClass.S22 }.picked)
+    }
+
+    @Test fun doneSavesPickedLooksAndBindsTheSelectedPlace() {
+        configureFirstPlace()
+        val other = prefs.addPlace(name = "Мама")
+        prefs.updatePlace(other.copy(region = "odeska-oblast", group = "2.2"))
+        prefs.widgets.setWidgetLook(widgetId, WidgetSizeClass.S41, 1)
+        val viewModel = createViewModel(looksAvailable = true)
+
+        viewModel.select(other.id)
+        viewModel.pickLook(WidgetSizeClass.S22, 2)
+        viewModel.pickLook(WidgetSizeClass.S41, null)
+        val result = viewModel.done()
+
+        assertEquals(WidgetConfigResult(other.id, openApp = false), result)
+        assertEquals(other.id, prefs.placeForWidget(widgetId)?.id)
+        assertEquals(2, storedInt("ws_${widgetId}_22"))
+        assertFalse(hasKey("ws_${widgetId}_41"))
+    }
+
+    @Test fun doneWithoutAConfiguredPlaceBindsTheFirstAndOpensApp() {
+        val firstId = prefs.places.first().id
+
+        val result = createViewModel(looksAvailable = true).done()
+
+        assertEquals(WidgetConfigResult(firstId, openApp = true), result)
+        assertTrue(prefs.isBound(widgetId))
+    }
+
+    @Test fun selectedPlaceFallsBackWhenItIsDeleted() {
+        configureFirstPlace()
+        val other = prefs.addPlace(name = "Мама")
+        prefs.updatePlace(other.copy(region = "odeska-oblast", group = "2.2"))
+        val viewModel = createViewModel(looksAvailable = true)
+        viewModel.select(other.id)
+
+        prefs.deletePlace(other.id)
+        viewModel.refresh()
+
+        assertEquals(prefs.places.first().id, viewModel.state.value.selected)
+    }
+
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
     private lateinit var prefs: PreferenceStorage
     private var widgetId = 0
 
-    private fun createViewModel() = WidgetConfigViewModel(
+    private fun createViewModel(
+        looksAvailable: Boolean = false,
+        currentSize: WidgetSizeClass? = null,
+    ) = WidgetConfigViewModel(
         prefs = PreferenceStorage(ctx),
         feedStorage = FeedStorage(ctx),
         widgetId = widgetId,
+        looksAvailable = looksAvailable,
+        currentSize = currentSize,
         onBound = { WidgetUpdater.update(ctx as Application, it) },
     )
+
+    private fun storedInt(key: String): Int = prefsFile().getInt(key, -1)
+
+    private fun hasKey(key: String): Boolean = prefsFile().contains(key)
+
+    private fun prefsFile() =
+        ctx.getSharedPreferences(PreferenceStorage.NAME, Context.MODE_PRIVATE)
 
     private fun configureFirstPlace() {
         prefs.updatePlace(prefs.places.first().copy(region = "odeska-oblast", group = "2.1"))

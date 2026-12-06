@@ -34,7 +34,7 @@ fun CountdownPill(state: CountdownState, modifier: GlanceModifier = GlanceModifi
     val colors = LocalWidgetColors.current
 
     val countdown = remember(ctx, state, colors) {
-        CountdownViews.create(ctx, state, colors.onPill)
+        CountdownViews.create(ctx, state.endElapsed, state.textSizeSp, state.style, colors.onPill)
     }
 
     CountdownPillContent(state, countdown, modifier)
