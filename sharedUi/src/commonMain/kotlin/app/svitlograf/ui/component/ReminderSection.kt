@@ -15,10 +15,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.svitlograf.sharedui.resources.Res
 import app.svitlograf.sharedui.resources.live_updates
-import app.svitlograf.sharedui.resources.live_updates_sub
 import app.svitlograf.sharedui.resources.minutes_before
 import app.svitlograf.sharedui.resources.minutes_fmt
 import app.svitlograf.sharedui.resources.section_reminders
+import app.svitlograf.ui.liveCountdownHint
 import app.svitlograf.ui.preview.PreviewFakes
 import app.svitlograf.ui.theme.SegBottom
 import app.svitlograf.ui.theme.SegSingle
@@ -66,7 +66,7 @@ fun ReminderSection(
         Spacer(Modifier.height(2.dp))
 
         SegCard(shape = SegBottom) {
-            SwitchRow(Res.string.live_updates, Res.string.live_updates_sub, live, onLive)
+            SwitchRow(Res.string.live_updates, liveCountdownHint, live, onLive)
         }
     }
 }

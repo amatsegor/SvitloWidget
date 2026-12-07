@@ -1,8 +1,10 @@
 package app.svitlograf.ui.main
 
 import app.svitlograf.apple.AppGroup
+import app.svitlograf.apple.AppleWidgetFamily
 import app.svitlograf.localization.AppLanguage
 import app.svitlograf.model.Release
+import app.svitlograf.model.WidgetSizeClass
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import platform.Foundation.NSBundle
@@ -26,13 +28,17 @@ internal class IosMainPlatform(private val shell: AppShell) : MainPlatform {
 
     override val updatesEnabled: Boolean = false
 
-    override val widgetLooks: Boolean = false
+    override val widgetLooks: Boolean = true
 
-    override val liveCountdownSupported: Boolean = false
+    override val lookSizes: List<WidgetSizeClass> = AppleWidgetFamily.entries.map { it.sizeClass }
 
-    override val debugTools: Boolean = false
+    override val liveCountdownSupported: Boolean = true
 
-    override val canPromoteLive: Boolean? = null
+    override val debugTools: Boolean
+        get() = shell.debugTools
+
+    override val canPromoteLive: Boolean?
+        get() = shell.liveActivitiesAllowed
 
     override val syncing: Flow<Boolean> = flowOf(false)
 
@@ -48,7 +54,7 @@ internal class IosMainPlatform(private val shell: AppShell) : MainPlatform {
 
     override fun rescheduleAlarms() = shell.rescheduleReminders()
 
-    override fun refreshLive() = Unit
+    override fun refreshLive() = shell.refreshLive()
 
     override fun availableUpdate(): Release? = null
 

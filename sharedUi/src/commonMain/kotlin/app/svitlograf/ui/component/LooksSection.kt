@@ -13,8 +13,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.svitlograf.model.WidgetSizeClass
 import app.svitlograf.sharedui.resources.Res
-import app.svitlograf.sharedui.resources.looks_hint
 import app.svitlograf.sharedui.resources.section_looks
+import app.svitlograf.ui.looksHint
 import app.svitlograf.ui.preview.MainScreenFakes
 import app.svitlograf.ui.theme.SvitlografTheme
 import org.jetbrains.compose.resources.stringResource
@@ -23,6 +23,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun LooksSection(
     widget: WidgetPreviewState,
+    sizes: List<WidgetSizeClass>,
     onLook: (WidgetSizeClass, Int) -> Unit,
     onAdd: (WidgetSizeClass) -> Unit,
 ) {
@@ -36,7 +37,7 @@ fun LooksSection(
     )
 
     Text(
-        stringResource(Res.string.looks_hint),
+        stringResource(looksHint),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
@@ -44,7 +45,7 @@ fun LooksSection(
             .padding(start = 20.dp, end = 20.dp, bottom = 4.dp),
     )
 
-    WidgetLooksCard(widget, onLook, onAdd)
+    WidgetLooksCard(widget, sizes, onLook, onAdd)
 }
 
 @Preview(name = "Light", heightDp = 900)
@@ -53,7 +54,12 @@ fun LooksSection(
 private fun LooksSectionDefaultPreview() = SvitlografTheme {
     Surface {
         Column(Modifier.padding(16.dp)) {
-            LooksSection(MainScreenFakes.liveAndLooks.widget, onLook = { _, _ -> }, onAdd = {})
+            LooksSection(
+                widget = MainScreenFakes.liveAndLooks.widget,
+                sizes = MainScreenFakes.liveAndLooks.lookSizes,
+                onLook = { _, _ -> },
+                onAdd = {},
+            )
         }
     }
 }

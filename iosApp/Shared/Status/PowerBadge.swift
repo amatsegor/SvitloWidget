@@ -29,6 +29,26 @@ struct PowerBadge: View {
     private static let tintedOpacity = 0.25
 }
 
+/// The bolt alone, crossed out while the power is off; in the power's colour in full colour,
+/// otherwise primary, which tinted and vibrant widgets recolour.
+struct PowerBolt: View {
+    let power: StatusModel.PowerState
+    let configured: Bool
+    let size: CGFloat
+
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    var body: some View {
+        let palette = PowerPalette.of(power, configured: configured)
+        let style = renderingMode == .fullColor ? AnyShapeStyle(palette.bar) : AnyShapeStyle(.primary)
+
+        Image(systemName: power == .off ? "bolt.slash.fill" : "bolt.fill")
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(style)
+            .widgetAccentable()
+    }
+}
+
 #Preview("Light") {
     HStack {
         PowerBadge(power: .on, configured: true, diameter: 44)
@@ -46,4 +66,13 @@ struct PowerBadge: View {
     }
     .padding()
     .preferredColorScheme(.dark)
+}
+
+#Preview("Bolts") {
+    HStack {
+        PowerBolt(power: .on, configured: true, size: 24)
+        PowerBolt(power: .off, configured: true, size: 24)
+        PowerBolt(power: .unknown, configured: false, size: 24)
+    }
+    .padding()
 }

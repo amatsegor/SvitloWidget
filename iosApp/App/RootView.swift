@@ -67,7 +67,12 @@ struct RootView: View {
     private func message(of alert: AppAlert, _ l10n: L10n) -> String? {
         switch alert {
         case .badChannelLink: nil
-        case .addWidgetHelp: l10n.text("add_widget_ios")
+        case .addWidgetHelp(nil): l10n.text("add_widget_ios")
+        case .addWidgetHelp(let family?):
+            l10n.text(
+                family.isAccessory ? "add_widget_lock_fmt" : "add_widget_size_fmt",
+                l10n.text(family.nameKey)
+            )
         }
     }
 }

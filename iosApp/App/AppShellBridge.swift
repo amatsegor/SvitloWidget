@@ -1,3 +1,4 @@
+import ActivityKit
 import SvitlografUi
 import UIKit
 import UserNotifications
@@ -12,6 +13,18 @@ final class AppShellBridge: NSObject, AppShell {
 
     var notificationsAllowed: Bool {
         MainActor.assumeIsolated { model?.notificationsAllowed ?? false }
+    }
+
+    var debugTools: Bool {
+        #if DEBUG
+        true
+        #else
+        false
+        #endif
+    }
+
+    var liveActivitiesAllowed: Bool {
+        ActivityAuthorizationInfo().areActivitiesEnabled
     }
 
     func requestNotifications(onResult: @escaping () -> Void) {
@@ -29,6 +42,12 @@ final class AppShellBridge: NSObject, AppShell {
         UIApplication.shared.open(url)
     }
 
+    func openAppSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+
+        UIApplication.shared.open(url)
+    }
+
     func syncNow() {
         MainActor.assumeIsolated { model?.syncNow() }
     }
@@ -39,6 +58,10 @@ final class AppShellBridge: NSObject, AppShell {
 
     func rescheduleReminders() {
         MainActor.assumeIsolated { model?.rescheduleReminders() }
+    }
+
+    func refreshLive() {
+        MainActor.assumeIsolated { model?.refreshLive() }
     }
 
     func languageChanged() {
@@ -57,8 +80,8 @@ final class AppShellBridge: NSObject, AppShell {
         MainActor.assumeIsolated { model?.privacyShown = true }
     }
 
-    func showAddWidgetHelp() {
-        MainActor.assumeIsolated { model?.alert = .addWidgetHelp }
+    func showAddWidgetHelp(family: AppleWidgetFamily?) {
+        MainActor.assumeIsolated { model?.alert = .addWidgetHelp(family.map { LookFamily($0) }) }
     }
 
     func showBadChannelLink() {

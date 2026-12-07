@@ -1,20 +1,14 @@
 package app.svitlograf.ui.component
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,25 +28,13 @@ import kotlinx.coroutines.launch
 @Composable
 fun WidgetLooksCard(
     widget: WidgetPreviewState,
+    sizes: List<WidgetSizeClass>,
     onLook: (WidgetSizeClass, Int) -> Unit,
     onAdd: (WidgetSizeClass) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val sizes = WidgetSizeClass.entries
     val pager = rememberPagerState { sizes.size }
-    val chips = rememberLazyListState()
     val scope = rememberCoroutineScope()
-
-    // Brings the chip of the page on show to the middle of the row.
-    LaunchedEffect(pager.currentPage) {
-        val info = chips.layoutInfo
-        val chipWidth = info.visibleItemsInfo.firstOrNull()?.size ?: 0
-
-        chips.animateScrollToItem(
-            index = pager.currentPage,
-            scrollOffset = (chipWidth - info.viewportSize.width) / 2 + info.beforeContentPadding,
-        )
-    }
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -60,19 +42,11 @@ fun WidgetLooksCard(
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(top = 14.dp, bottom = 16.dp)) {
-            LazyRow(
-                state = chips,
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                itemsIndexed(sizes) { index, size ->
-                    SizeChip(
-                        size = size,
-                        selected = index == pager.currentPage,
-                        onClick = { scope.launch { pager.animateScrollToPage(index) } },
-                    )
-                }
-            }
+            SizeChipRow(
+                sizes = sizes,
+                selected = pager.currentPage,
+                onSelect = { index -> scope.launch { pager.animateScrollToPage(index) } },
+            )
 
             HorizontalPager(
                 state = pager,
@@ -101,6 +75,7 @@ private fun WidgetLooksCardChosenLooksPreview() = SvitlografTheme {
         Column(Modifier.padding(16.dp)) {
             WidgetLooksCard(
                 widget = MainScreenFakes.liveAndLooks.widget,
+                sizes = MainScreenFakes.liveAndLooks.lookSizes,
                 onLook = { _, _ -> },
                 onAdd = {},
             )

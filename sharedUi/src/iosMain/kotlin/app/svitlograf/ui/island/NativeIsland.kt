@@ -17,13 +17,15 @@ private const val PLACEHOLDER_HEIGHT = 44.0
 
 /**
  * Embeds a native view made by [make] over the Compose canvas, at the full width and the height
- * its content reports. [spec] is pushed to the view whenever it changes.
+ * its content reports. [spec] is pushed to the view whenever it changes. A view that isn't
+ * [interactive] leaves every touch to Compose, so a pager can swipe over it.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun NativeIsland(
     spec: Any,
     make: (NativeComponents, IslandSizing) -> UIViewController,
+    interactive: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val components = LocalNativeComponents.current
@@ -33,7 +35,7 @@ internal fun NativeIsland(
         factory = { make(components, sizing) },
         update = { controller -> components.update(controller, spec) },
         properties = UIKitInteropProperties(
-            interactionMode = UIKitInteropInteractionMode.Cooperative(),
+            interactionMode = if (interactive) UIKitInteropInteractionMode.Cooperative() else null,
             isNativeAccessibilityEnabled = true,
             placedAsOverlay = true,
         ),

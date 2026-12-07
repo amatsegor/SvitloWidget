@@ -38,6 +38,7 @@
     <string name="lang_uk">Українська</string>
     <string name="live_updates">Live countdown</string>
     <string name="live_updates_sub">An ongoing notification with a countdown to the outage and to power coming back, also in the status bar and on the lock screen</string>
+    <string name="live_updates_sub_ios">A Live Activity with a countdown to the outage and to power coming back, on the Lock Screen and in the Dynamic Island</string>
     <string name="look_bar">Bar</string>
     <string name="look_bar_desc">Today as one bar, with the countdown</string>
     <string name="look_big_countdown">Big countdown</string>
@@ -71,7 +72,14 @@
     <string name="look_wide_countdown_desc">A big countdown with today as a bar</string>
     <string name="look_wide_dial_desc">Today as a ring, with the state and countdown</string>
     <string name="looks_add">Add to home screen</string>
+    <string name="looks_add_lock">Add to Lock Screen</string>
     <string name="looks_hint">Swipe or tap a size to see its look. The widget switches when you resize it on the home screen.</string>
+    <string name="looks_hint_ios">Swipe or tap a size to see its look. To give one widget its own look, touch and hold it and choose Edit Widget.</string>
+    <string name="size_small">Small</string>
+    <string name="size_medium">Medium</string>
+    <string name="size_large">Large</string>
+    <string name="size_lock_circle">Lock circle</string>
+    <string name="size_lock_rectangle">Lock rectangle</string>
     <string name="minutes_before">Minutes before</string>
     <string name="minutes_fmt">%1$d</string>
     <string name="no_data_yet">Loading regions…</string>

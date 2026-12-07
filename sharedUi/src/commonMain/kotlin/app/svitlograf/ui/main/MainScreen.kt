@@ -139,7 +139,7 @@ private fun MainScreenContent(
             state.debug?.let { LiveDebugCard(it, actions::runLiveDebug) }
 
             if (state.showLooks) {
-                LooksSection(state.widget, actions::setLook, actions::addLook)
+                LooksSection(state.widget, state.lookSizes, actions::setLook, actions::addLook)
             }
 
             LanguageSection(state.languages, state.language, actions::setLanguage)
@@ -205,7 +205,9 @@ private suspend fun handleShortcut(
     when (shortcut) {
         AppShortcut.REFRESH -> {
             viewModel.refreshNow()
-            snackbars.showMessage(getString(Res.string.refreshing))
+
+            // Without a SnackbarHost (iOS) a shown snackbar would suspend here for good.
+            if (host.usesSnackbars) snackbars.showMessage(getString(Res.string.refreshing))
         }
         AppShortcut.MAP -> host.openMap()
     }

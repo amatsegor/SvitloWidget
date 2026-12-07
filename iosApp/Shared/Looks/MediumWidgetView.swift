@@ -78,20 +78,21 @@ struct MediumWidgetView: View {
     }
 }
 
-#Preview("On", as: .systemMedium) {
-    StatusWidget()
-} timeline: {
-    StatusEntry(.previewOn)
+#Preview("On") {
+    MediumWidgetView(model: .previewOn, l10n: .previewEnglish, style: .standard)
+        .frame(width: 332, height: 138)
+        .padding()
 }
 
-#Preview("Off, emergency", as: .systemMedium) {
-    StatusWidget()
-} timeline: {
-    StatusEntry(.previewEmergency)
+#Preview("Off, emergency, dark") {
+    MediumWidgetView(model: .previewEmergency, l10n: .previewUkrainian, style: .standard)
+        .frame(width: 332, height: 138)
+        .padding()
+        .preferredColorScheme(.dark)
 }
 
-#Preview("Set up", as: .systemMedium) {
-    StatusWidget()
-} timeline: {
-    StatusEntry(.previewUnconfigured)
+#Preview("Set up") {
+    MediumWidgetView(model: .previewUnconfigured, l10n: .previewEnglish, style: .standard)
+        .frame(width: 332, height: 138)
+        .padding()
 }

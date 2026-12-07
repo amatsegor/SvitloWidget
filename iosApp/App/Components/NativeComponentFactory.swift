@@ -106,6 +106,20 @@ final class NativeComponentFactory: NSObject, NativeComponents {
         }
     }
 
+    func lookPreview(spec: LookPreviewSpec, sizing: IslandSizing) -> UIViewController {
+        IslandController(spec: spec, sizing: sizing) { spec in
+            let languageTag = AppGroup.shared.languageTag
+
+            return LookPreviewView(
+                kind: LookKind(spec.look),
+                family: LookFamily(spec.family),
+                model: StatusModel(spec.state, languageTag: languageTag),
+                l10n: L10n(languageTag: languageTag),
+                stage: CGSize(width: spec.stageWidth, height: spec.stageHeight)
+            )
+        }
+    }
+
     func update(controller: UIViewController, spec: Any) {
         (controller as? IslandUpdatable)?.apply(spec)
     }

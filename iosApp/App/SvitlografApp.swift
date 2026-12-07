@@ -19,6 +19,7 @@ struct SvitlografApp: App {
                 Task { await model.becameActive() }
             case .background:
                 SyncCoordinator.scheduleBackgroundRefresh()
+                QuickActions.update()
             default:
                 break
             }

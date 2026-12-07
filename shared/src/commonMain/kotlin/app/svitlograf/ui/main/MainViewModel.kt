@@ -101,6 +101,7 @@ class MainViewModel(
                 liveCountdown = prefs.liveCountdown,
                 debug = debugState(),
                 showLooks = platform.widgetLooks,
+                lookSizes = platform.lookSizes,
                 channel = ChannelSectionState.create(
                     place = place,
                     state = place.channel?.let(prefs::channelState),

@@ -1,25 +1,58 @@
 import SwiftUI
 import WidgetKit
 
-/// Picks the layout for the widget's size; tapping anywhere opens the app on the address.
+/// Draws the entry's look; tapping anywhere opens the app on the address.
 struct StatusWidgetView: View {
     let entry: StatusEntry
 
-    @Environment(\.widgetFamily) private var family
     @Environment(\.widgetRenderingMode) private var renderingMode
 
     var body: some View {
-        let l10n = L10n(languageTag: entry.model.languageTag)
-        let style = TimelineStyle.widget(renderingMode)
-
-        Group {
-            switch family {
-            case .systemMedium: MediumWidgetView(model: entry.model, l10n: l10n, style: style)
-            case .systemLarge: LargeWidgetView(model: entry.model, l10n: l10n, style: style)
-            default: SmallWidgetView(model: entry.model, l10n: l10n)
-            }
-        }
+        LookView(
+            kind: entry.look,
+            model: entry.model,
+            l10n: L10n(languageTag: entry.model.languageTag),
+            style: TimelineStyle.widget(renderingMode)
+        )
         .containerBackground(.fill.tertiary, for: .widget)
         .widgetURL(URL(string: "svitlograf://place/\(entry.model.placeId)"))
     }
+}
+
+#Preview("Dial", as: .systemSmall) {
+    StatusWidget()
+} timeline: {
+    StatusEntry(.previewOn, look: .dial)
+    StatusEntry(.previewOffMismatch, look: .countdown)
+    StatusEntry(.previewUnconfigured, look: .twoDays)
+}
+
+#Preview("Wide dial", as: .systemMedium) {
+    StatusWidget()
+} timeline: {
+    StatusEntry(.previewOn, look: .wideDial)
+    StatusEntry(.previewEmergency, look: .classic)
+}
+
+#Preview("Big countdown", as: .systemLarge) {
+    StatusWidget()
+} timeline: {
+    StatusEntry(.previewOn, look: .bigCountdown)
+    StatusEntry(.previewOffMismatch, look: .countdownPill)
+}
+
+#Preview("Ring", as: .accessoryCircular) {
+    StatusWidget()
+} timeline: {
+    StatusEntry(.previewOn, look: .ring)
+    StatusEntry(.previewOffMismatch, look: .shape)
+    StatusEntry(.previewOn, look: .time)
+}
+
+#Preview("Countdown bar", as: .accessoryRectangular) {
+    StatusWidget()
+} timeline: {
+    StatusEntry(.previewOn, look: .countdownBar)
+    StatusEntry(.previewOffMismatch, look: .status)
+    StatusEntry(.previewOn, look: .pill)
 }

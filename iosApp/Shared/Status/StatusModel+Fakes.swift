@@ -57,11 +57,34 @@ extension StatusModel {
         )
     }
 
+    /// The gallery's sample for a widget that isn't set up: [previewOn] in the app's language.
+    static func demo(languageTag: String) -> StatusModel {
+        let model = previewOn
+
+        return StatusModel(
+            atMs: model.atMs,
+            placeId: model.placeId,
+            title: model.title,
+            updated: model.updated,
+            configured: model.configured,
+            power: model.power,
+            nextSwitch: model.nextSwitch,
+            idle: model.idle,
+            emergency: model.emergency,
+            fact: model.fact,
+            days: model.days,
+            timeline: model.timeline,
+            nowMinute: model.nowMinute,
+            upcoming: model.upcoming,
+            languageTag: languageTag
+        )
+    }
+
     /// Power off since 14:00, back at 18:00; the channel says it is on.
     static var previewOffMismatch: StatusModel {
         preview(
             power: .off,
-            nextSwitch: .init(backAt: "18:00", inMinutes: 214),
+            nextSwitch: .init(backAt: "18:00", inMinutes: 214, sinceMinutesAgo: 26),
             nowMinute: 14 * 60 + 26,
             fact: .init(known: true, on: true, elapsedMinutes: 135, mismatch: true),
             manyPlaces: true,
@@ -79,6 +102,16 @@ extension StatusModel {
             nextSwitch: .init(offAt: "14:00", inMinutes: 50),
             nowMinute: 13 * 60 + 10,
             emergency: true
+        )
+    }
+
+    /// Power on, the next outage tomorrow at 06:00.
+    static var previewOffTomorrow: StatusModel {
+        preview(
+            power: .on,
+            nextSwitch: .init(offTomorrowAt: "06:00", inMinutes: 17 * 60),
+            nowMinute: 13 * 60,
+            tomorrow: true
         )
     }
 
@@ -182,15 +215,27 @@ private extension StatusModel.NextSwitch {
     init(offAt time: String, inMinutes: Int) {
         self.init(
             atMs: Date.now.milliseconds + Int64(inMinutes) * 60_000,
+            sinceMs: Date.now.milliseconds - 3 * 3_600_000,
             time: time,
             tomorrow: false,
             powerReturns: false
         )
     }
 
-    init(backAt time: String, inMinutes: Int) {
+    init(offTomorrowAt time: String, inMinutes: Int) {
         self.init(
             atMs: Date.now.milliseconds + Int64(inMinutes) * 60_000,
+            sinceMs: Date.now.milliseconds - 3 * 3_600_000,
+            time: time,
+            tomorrow: true,
+            powerReturns: false
+        )
+    }
+
+    init(backAt time: String, inMinutes: Int, sinceMinutesAgo: Int) {
+        self.init(
+            atMs: Date.now.milliseconds + Int64(inMinutes) * 60_000,
+            sinceMs: Date.now.milliseconds - Int64(sinceMinutesAgo) * 60_000,
             time: time,
             tomorrow: false,
             powerReturns: true

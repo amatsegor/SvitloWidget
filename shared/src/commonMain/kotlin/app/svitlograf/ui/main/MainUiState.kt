@@ -4,6 +4,7 @@ import app.svitlograf.localization.AppLanguage
 import app.svitlograf.model.Place
 import app.svitlograf.model.Region
 import app.svitlograf.model.Release
+import app.svitlograf.model.WidgetSizeClass
 import app.svitlograf.ui.component.ChannelSectionState
 import app.svitlograf.ui.component.LiveDebugState
 import app.svitlograf.ui.component.PlaceEditorState
@@ -61,6 +62,8 @@ data class MainUiState(
     // Widget preview
     /** The widget look chooser is offered (Android 12+). */
     val showLooks: Boolean = false,
+    /** The sizes the look picker offers, in order. */
+    val lookSizes: List<WidgetSizeClass> = WidgetSizeClass.entries,
     /** A sync is running; the preview shows a loading indicator. */
     val syncing: Boolean = false,
     /** The selected address's widget as the home screen shows it; replaced on every refresh. */

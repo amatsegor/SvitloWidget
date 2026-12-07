@@ -13,6 +13,7 @@ import androidx.compose.ui.tooling.preview.AndroidUiModes.UI_MODE_NIGHT_YES
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.svitlograf.model.WidgetSizeClass
+import app.svitlograf.ui.pickerLabel
 import app.svitlograf.ui.theme.SvitlografTheme
 
 /** A chip that picks [size] to show its looks, with the size's footprint as its icon. */
@@ -26,7 +27,7 @@ fun SizeChip(
     FilterChip(
         selected = selected,
         onClick = onClick,
-        label = { Text(size.label) },
+        label = { Text(size.pickerLabel()) },
         leadingIcon = { SizeFootprint(size) },
         modifier = modifier,
     )

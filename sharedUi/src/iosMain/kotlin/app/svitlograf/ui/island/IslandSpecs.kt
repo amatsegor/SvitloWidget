@@ -1,7 +1,10 @@
 package app.svitlograf.ui.island
 
+import app.svitlograf.apple.AppleWidgetFamily
+import app.svitlograf.model.WidgetLook
 import app.svitlograf.ui.component.TextInputConfig
 import app.svitlograf.ui.component.TextInputFocus
+import app.svitlograf.ui.status.StatusState
 
 /** How a [ButtonItem] looks. */
 enum class ButtonRole { Filled, Tonal, Text, Destructive, Attention }
@@ -81,4 +84,16 @@ class ChoiceChipsSpec(
     val options: List<String>,
     val selected: String?,
     val onSelect: (String?) -> Unit,
+)
+
+/**
+ * One widget look of an iOS [family], drawn at the size of the widget and scaled to fit a stage
+ * of [stageWidth] by [stageHeight] points.
+ */
+class LookPreviewSpec(
+    val state: StatusState,
+    val family: AppleWidgetFamily,
+    val look: WidgetLook,
+    val stageWidth: Double,
+    val stageHeight: Double,
 )

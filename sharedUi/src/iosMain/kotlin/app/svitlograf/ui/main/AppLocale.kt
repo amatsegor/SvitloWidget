@@ -14,24 +14,35 @@ import platform.Foundation.NSUserDefaults
 import platform.Foundation.preferredLanguages
 
 /**
- * The in-app language for Compose: written to AppleLanguages, which Compose resources read, and
- * the content rebuilt on a change (so the scroll position resets on a language switch).
+ * The in-app language for Compose. Compose resources read `NSLocale.preferredLanguages`, which
+ * follows a runtime write to AppleLanguages, so the choice is written there and the content
+ * rebuilt on a change (the scroll position resets on a language switch). At launch the stored
+ * tag is written again: a reinstall or another process can leave it and AppleLanguages apart.
  */
 internal object AppLocale {
     var tag: String? by mutableStateOf(AppGroup.prefs.language.ifEmpty { null })
         private set
 
-    fun select(language: AppLanguage) {
-        if (language.tag.isEmpty()) {
-            NSUserDefaults.standardUserDefaults.removeObjectForKey(APPLE_LANGUAGES)
-        } else {
-            NSUserDefaults.standardUserDefaults.setObject(listOf(language.tag), APPLE_LANGUAGES)
-        }
+    /** Syncs AppleLanguages with the stored tag; "System" leaves a per-app iOS setting alone. */
+    fun restore() {
+        tag?.let(::writeAppleLanguages)
+    }
 
-        tag = language.tag.ifEmpty { null }
+    fun select(language: AppLanguage) {
+        val newTag = language.tag.ifEmpty { null }
+
+        writeAppleLanguages(newTag)
+        tag = newTag
     }
 
     private const val APPLE_LANGUAGES = "AppleLanguages"
+
+    private fun writeAppleLanguages(tag: String?) {
+        val defaults = NSUserDefaults.standardUserDefaults
+
+        if (tag == null) defaults.removeObjectForKey(APPLE_LANGUAGES)
+        else defaults.setObject(listOf(tag), APPLE_LANGUAGES)
+    }
 }
 
 /**

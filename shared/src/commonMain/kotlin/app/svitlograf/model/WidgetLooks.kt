@@ -10,4 +10,11 @@ data class WidgetLooks(private val chosen: Map<WidgetSizeClass, Int> = emptyMap(
     /** These looks with [size] set to the look at [index]. */
     fun with(size: WidgetSizeClass, index: Int): WidgetLooks =
         copy(chosen = chosen + (size to size.clamp(index)))
+
+    /**
+     * These looks with [size] set to [look] when it is one of [size]'s looks, else unchanged: a
+     * widget's own choice wins over the app's, and a null or foreign one falls back to it.
+     */
+    fun override(size: WidgetSizeClass, look: WidgetLook?): WidgetLooks =
+        look?.let(size.looks::indexOf)?.takeIf { it >= 0 }?.let { with(size, it) } ?: this
 }

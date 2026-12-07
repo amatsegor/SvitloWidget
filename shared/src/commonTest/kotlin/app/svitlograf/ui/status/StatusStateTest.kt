@@ -52,6 +52,17 @@ class StatusStateTest {
         assertTrue(next.powerReturns)
     }
 
+    @Test fun theNextSwitchKnowsSinceWhenTheStateBegan() {
+        val days = listOf(day(TODAY, 28..35))
+
+        // On since the start of the day: yesterday is unknown.
+        val on = assertNotNull(create(days, now = at(10)).nextSwitch)
+        assertEquals(ScheduleCalculator.epochMillis(at(0)), on.sinceMs)
+        // Off since 14:00.
+        val off = assertNotNull(create(days, now = at(15)).nextSwitch)
+        assertEquals(ScheduleCalculator.epochMillis(at(14)), off.sinceMs)
+    }
+
     @Test fun aSwitchTomorrowIsMarkedTomorrow() {
         val state = create(listOf(day(TODAY), day(TOMORROW, 12..19)), now = at(10))
 
