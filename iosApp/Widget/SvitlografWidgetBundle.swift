@@ -5,5 +5,6 @@ import WidgetKit
 struct SvitlografWidgets: WidgetBundle {
     var body: some Widget {
         StatusWidget()
+        LiveCountdownActivity()
     }
 }

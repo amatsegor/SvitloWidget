@@ -100,6 +100,32 @@ class ScheduleCalculatorTest {
         assertEquals(1.5f / 12f, share(days, hour = 0, minute = 30), 0.001f)
     }
 
+    @Test fun stateStartFallsBackToNullWithoutYesterday() {
+        val days = listOf(day(TODAY, 28..35))
+
+        // The on run began at 00:00 and yesterday is unknown.
+        assertNull(stateStart(days, hour = 10))
+        // The off run 14:00-18:00 is known from today alone.
+        assertEquals(TODAY.atTime(14, 0), stateStart(days, hour = 15))
+    }
+
+    @Test fun stateStartReachesIntoYesterday() {
+        val yesterday = day(TODAY.minus(1, DateTimeUnit.DAY), 44..47)
+        val days = listOf(yesterday, day(TODAY, 0..3, 28..35))
+
+        // Off from 22:00 yesterday to 02:00.
+        val expected = TODAY.minus(1, DateTimeUnit.DAY).atTime(22, 0)
+
+        assertEquals(expected, stateStart(days, hour = 0))
+    }
+
+    private fun stateStart(days: List<DaySlots>, hour: Int): LocalDateTime? {
+        val now = TODAY.atTime(hour, 0)
+        val snapshot = PowerSnapshot.build(ScheduleFixtures.region(days), GROUP, now)
+
+        return ScheduleCalculator.stateStart(snapshot, days, now)
+    }
+
     private fun share(days: List<DaySlots>, hour: Int, minute: Int = 0): Float {
         val now = TODAY.atTime(hour, minute)
         val snapshot = PowerSnapshot.build(ScheduleFixtures.region(days), GROUP, now)

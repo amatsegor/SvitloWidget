@@ -11,7 +11,7 @@ targets:
   Svitlograf:
     type: application
     platform: iOS
-    sources: [App, Shared]
+    sources: [App, Shared, Intents]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.svitlograf
@@ -41,6 +41,7 @@ targets:
             CFBundleURLSchemes: [svitlograf]
         BGTaskSchedulerPermittedIdentifiers: [app.svitlograf.sync]
         UIBackgroundModes: [fetch]
+        NSSupportsLiveActivities: true
         UILaunchScreen: {}
         ITSAppUsesNonExemptEncryption: false
     dependencies:
@@ -51,7 +52,7 @@ targets:
   SvitlografWidget:
     type: app-extension
     platform: iOS
-    sources: [Widget, Shared]
+    sources: [Widget, Shared, Intents]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.svitlograf.widget
@@ -76,7 +77,13 @@ targets:
   SvitlografShare:
     type: app-extension
     platform: iOS
-    sources: [Share, Shared]
+    # The looks and their Kotlin bridge need the widget's intents, which the share sheet lacks.
+    sources:
+      - Share
+      - path: Shared
+        excludes:
+          - Looks/**
+          - Kotlin/LookKind+Kotlin.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.svitlograf.share

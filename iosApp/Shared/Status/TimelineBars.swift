@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// A bar per day, with the day names on the left and an hour scale below.
+/// A bar per day, with the day names on the left and an hour scale below. While tomorrow's
+/// schedule isn't out, its row says so.
 struct TimelineBars: View {
     let days: [StatusModel.TimelineDay]
     let nowMinute: Int
@@ -23,6 +24,19 @@ struct TimelineBars: View {
                 }
             }
 
+            if pendingTomorrow {
+                GridRow {
+                    Text(dayName(.tomorrow))
+                        .font(.footnote.weight(.semibold))
+                        .lineLimit(1)
+
+                    Text(l10n.text("no_schedule_yet"))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+
             if style.showHourScale {
                 GridRow {
                     Color.clear.frame(width: 0, height: 0)
@@ -42,6 +56,10 @@ struct TimelineBars: View {
     }
 
     private static let scaleHours = [0, 6, 12, 18, 24]
+
+    private var pendingTomorrow: Bool {
+        days.contains { $0.day == .today } && !days.contains { $0.day == .tomorrow }
+    }
 
     private func dayName(_ day: StatusModel.Day) -> String {
         l10n.text(day == .today ? "today" : "tomorrow")
@@ -66,4 +84,13 @@ struct TimelineBars: View {
     )
     .padding()
     .preferredColorScheme(.dark)
+}
+
+#Preview("No tomorrow yet") {
+    TimelineBars(
+        days: StatusModel.previewNoMoreToday.timeline,
+        nowMinute: 19 * 60 + 5,
+        l10n: .previewEnglish
+    )
+    .padding()
 }

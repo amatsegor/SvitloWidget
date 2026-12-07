@@ -25,11 +25,14 @@ struct StatusModel: Equatable, Hashable {
 
     struct NextSwitch: Equatable, Hashable {
         let atMs: Int64
+        /// When the current state began; midnight of today when the schedule doesn't say.
+        let sinceMs: Int64
         let time: String
         let tomorrow: Bool
         let powerReturns: Bool
 
         var date: Date { Date(milliseconds: atMs) }
+        var since: Date { Date(milliseconds: sinceMs) }
     }
 
     struct Fact: Equatable, Hashable {

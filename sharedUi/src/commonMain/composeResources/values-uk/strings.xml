@@ -38,6 +38,7 @@
     <string name="lang_uk">Українська</string>
     <string name="live_updates">Живий відлік</string>
     <string name="live_updates_sub">Постійне сповіщення з відліком до відключення і до повернення світла, також у рядку стану й на заблокованому екрані</string>
+    <string name="live_updates_sub_ios">Активність наживо з відліком до відключення й до повернення світла, на замкненому екрані та в Dynamic Island</string>
     <string name="look_bar">Смуга</string>
     <string name="look_bar_desc">Доба однією смугою і відлік</string>
     <string name="look_big_countdown">Великий відлік</string>
@@ -71,7 +72,14 @@
     <string name="look_wide_countdown_desc">Великий відлік і доба смугою</string>
     <string name="look_wide_dial_desc">Доба кільцем, стан і відлік</string>
     <string name="looks_add">Додати на робочий стіл</string>
+    <string name="looks_add_lock">Додати на замкнений екран</string>
     <string name="looks_hint">Гортайте або торкніться розміру, щоб побачити його вигляд. Віджет перемкнеться, коли ви зміните його розмір на робочому столі.</string>
+    <string name="looks_hint_ios">Гортайте або торкніться розміру, щоб побачити вигляд. Щоб дати окремому віджету свій вигляд, утримуйте його й виберіть «Змінити віджет».</string>
+    <string name="size_small">Малий</string>
+    <string name="size_medium">Середній</string>
+    <string name="size_large">Великий</string>
+    <string name="size_lock_circle">Блокування: коло</string>
+    <string name="size_lock_rectangle">Блокування: прямокутник</string>
     <string name="minutes_before">За скільки хвилин нагадати</string>
     <string name="minutes_fmt">%1$d</string>
     <string name="no_data_yet">Завантажуємо регіони…</string>

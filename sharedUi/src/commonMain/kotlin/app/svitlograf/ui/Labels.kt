@@ -6,6 +6,7 @@ import androidx.compose.ui.platform.LocalLocale
 import app.svitlograf.localization.AppLanguage
 import app.svitlograf.model.Place
 import app.svitlograf.model.WidgetLook
+import app.svitlograf.model.WidgetSizeClass
 import app.svitlograf.sharedui.resources.Res
 import app.svitlograf.sharedui.resources.allow_background
 import app.svitlograf.sharedui.resources.allow_exact
@@ -167,6 +168,16 @@ fun LiveDebugState.text(): String {
 
 /** The permissions card's subtitle: it names the platform whose settings the buttons open. */
 expect val permissionsHint: StringResource
+
+/** The live countdown switch's subtitle: it says where the platform shows the countdown. */
+expect val liveCountdownHint: StringResource
+
+/** The look picker's hint: how the platform changes a widget's size or look. */
+expect val looksHint: StringResource
+
+/** The size's name in the look picker: the platform's widget sizes have their own names. */
+@Composable
+expect fun WidgetSizeClass.pickerLabel(): String
 
 val AppPermission.label: StringResource
     get() = when (this) {

@@ -9,11 +9,10 @@ import app.svitlograf.R
 import app.svitlograf.localization.displayName
 import app.svitlograf.localization.localized
 import app.svitlograf.model.Power
-import app.svitlograf.model.PowerSnapshot
 import app.svitlograf.schedule.ScheduleCalculator
-import app.svitlograf.schedule.ScheduleFormatter
 import app.svitlograf.storage.FeedStorage
 import app.svitlograf.storage.PreferenceStorage
+import app.svitlograf.ui.main.AppShortcutPlan
 import kotlin.concurrent.thread
 import kotlinx.datetime.LocalDateTime
 
@@ -36,7 +35,7 @@ object AppShortcuts {
     /** [update] on the calling thread. */
     internal fun publish(ctx: Context, now: LocalDateTime = ScheduleCalculator.now()) {
         val manager = ctx.getSystemService(ShortcutManager::class.java) ?: return
-        val slots = manager.maxShortcutCountPerActivity.coerceAtMost(MAX_SHORTCUTS)
+        val slots = manager.maxShortcutCountPerActivity.coerceAtMost(AppShortcutPlan.MAX_SHORTCUTS)
         val entries = entries(ctx, now, slots)
 
         // Background calls are rate-limited: only touch the shortcuts when something changed.
@@ -61,11 +60,6 @@ object AppShortcuts {
         if (published) prefs.shortcutsSignature = signature
     }
 
-    private const val MAX_SHORTCUTS = 4
-
-    /** Refresh and the map always take a slot each; the addresses share the rest. */
-    private const val FIXED_SHORTCUTS = 2
-
     private class Entry(
         val id: String,
         val short: String,
@@ -76,27 +70,22 @@ object AppShortcuts {
     )
 
     private fun entries(ctx: Context, now: LocalDateTime, slots: Int): List<Entry> {
-        val prefs = PreferenceStorage(ctx)
         val feed = FeedStorage(ctx).load()
-        val places = prefs.places
-            .filter { it.configured }
-            .take((slots - FIXED_SHORTCUTS).coerceAtLeast(1))
+        val addresses = AppShortcutPlan.addresses(PreferenceStorage(ctx).places, feed, now, slots)
+            .map { address ->
+                val name = address.place.displayName(ctx)
 
-        val addresses = places.map { place ->
-            val snapshot = PowerSnapshot.build(feed?.region(place.region), place.group, now)
-            val name = place.displayName(ctx)
-
-            Entry(
-                id = "place_${place.id}",
-                short = name,
-                long = "$name · ${state(ctx, snapshot, now)}",
-                intent = Intent(ctx, MainActivity::class.java)
-                    .setAction(Intent.ACTION_VIEW)
-                    .putExtra(MainActivity.EXTRA_PLACE, place.id),
-                glyph = ShortcutIcons.Glyph.BOLT,
-                power = snapshot.power,
-            )
-        }
+                Entry(
+                    id = "place_${address.place.id}",
+                    short = name,
+                    long = "$name · ${state(ctx, address)}",
+                    intent = Intent(ctx, MainActivity::class.java)
+                        .setAction(Intent.ACTION_VIEW)
+                        .putExtra(MainActivity.EXTRA_PLACE, address.place.id),
+                    glyph = ShortcutIcons.Glyph.BOLT,
+                    power = address.power,
+                )
+            }
 
         return addresses + listOf(
             Entry(
@@ -117,16 +106,16 @@ object AppShortcuts {
     }
 
     /** "on until 14:00", "off until 18:00", or just the power state without a next switch. */
-    private fun state(ctx: Context, snapshot: PowerSnapshot, now: LocalDateTime): String {
-        val until = snapshot.nextChange?.let { ScheduleFormatter.time(it, now.date) }
+    private fun state(ctx: Context, address: AppShortcutPlan.Address): String {
+        val until = address.until
 
         return when {
-            snapshot.power == Power.ON && until != null ->
+            address.power == Power.ON && until != null ->
                 ctx.getString(R.string.sc_on_until, until)
-            snapshot.power == Power.OFF && until != null ->
+            address.power == Power.OFF && until != null ->
                 ctx.getString(R.string.sc_off_until, until)
-            snapshot.power == Power.ON -> ctx.getString(R.string.power_on)
-            snapshot.power == Power.OFF -> ctx.getString(R.string.power_off)
+            address.power == Power.ON -> ctx.getString(R.string.power_on)
+            address.power == Power.OFF -> ctx.getString(R.string.power_off)
             else -> ctx.getString(R.string.power_unknown)
         }
     }

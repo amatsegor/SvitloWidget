@@ -91,6 +91,7 @@ extension StatusModel.NextSwitch {
     init(_ next: StatusState.NextSwitch) {
         self.init(
             atMs: next.atMs,
+            sinceMs: next.sinceMs,
             time: next.time,
             tomorrow: next.tomorrow,
             powerReturns: next.powerReturns

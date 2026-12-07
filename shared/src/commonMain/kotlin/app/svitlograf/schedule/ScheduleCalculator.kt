@@ -37,27 +37,40 @@ object ScheduleCalculator {
      * to the switch over 12 hours (a full share at 12 hours or more).
      */
     fun elapsedShare(snapshot: PowerSnapshot, days: List<DaySlots>, now: LocalDateTime): Float {
-        val today = snapshot.today ?: return 0f
+        if (snapshot.today == null) return 0f
+
         val next = snapshot.nextChange ?: return 0f
+        val start = stateStart(snapshot, days, now)
+            ?: return (millisBetween(now, next) / HALF_DAY_MS).coerceIn(0f, 1f)
+        val total = millisBetween(start, next).toFloat()
+
+        return if (total <= 0) 0f else (millisBetween(start, now) / total).coerceIn(0f, 1f)
+    }
+
+    /**
+     * When the current on/off run began, reaching back across midnight into yesterday's slots from
+     * [days]; null without today's schedule, or when the run starts at midnight and yesterday
+     * isn't known.
+     */
+    fun stateStart(
+        snapshot: PowerSnapshot,
+        days: List<DaySlots>,
+        now: LocalDateTime,
+    ): LocalDateTime? {
+        val today = snapshot.today ?: return null
 
         val slot = DaySlots.slotIndex(now)
         val off = today.off[slot]
         val firstSlot = (slot downTo 1).firstOrNull { today.off[it - 1] != off } ?: 0
 
-        val start = if (firstSlot > 0) {
-            DaySlots.slotStart(today.date, firstSlot)
-        } else {
-            val yesterday = days.firstOrNull { it.date == today.date.minus(1, DateTimeUnit.DAY) }
-                ?: return (millisBetween(now, next) / HALF_DAY_MS).coerceIn(0f, 1f)
-            val firstSlotYesterday =
-                (yesterday.off.size downTo 1).firstOrNull { yesterday.off[it - 1] != off } ?: 0
+        if (firstSlot > 0) return DaySlots.slotStart(today.date, firstSlot)
 
-            DaySlots.slotStart(yesterday.date, firstSlotYesterday)
-        }
+        val yesterday = days.firstOrNull { it.date == today.date.minus(1, DateTimeUnit.DAY) }
+            ?: return null
+        val firstSlotYesterday =
+            (yesterday.off.size downTo 1).firstOrNull { yesterday.off[it - 1] != off } ?: 0
 
-        val total = millisBetween(start, next).toFloat()
-
-        return if (total <= 0) 0f else (millisBetween(start, now) / total).coerceIn(0f, 1f)
+        return DaySlots.slotStart(yesterday.date, firstSlotYesterday)
     }
 
     /** Outage intervals, merged across midnight when consecutive days touch. */

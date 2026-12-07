@@ -2,6 +2,7 @@ package app.svitlograf.ui.main
 
 import app.svitlograf.localization.AppLanguage
 import app.svitlograf.model.Release
+import app.svitlograf.model.WidgetSizeClass
 import kotlinx.coroutines.flow.Flow
 
 /** What [MainViewModel] needs from the platform: system state, background work and app updates. */
@@ -22,6 +23,9 @@ interface MainPlatform {
 
     /** Widgets can have Material 3 looks (Android 12+). */
     val widgetLooks: Boolean
+
+    /** The size classes the look picker offers, in picker order; Android has all of them. */
+    val lookSizes: List<WidgetSizeClass> get() = WidgetSizeClass.entries
 
     /** The live countdown notification exists on this platform. */
     val liveCountdownSupported: Boolean

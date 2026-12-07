@@ -16,6 +16,12 @@ struct StatusWidget: Widget {
         }
         .configurationDisplayName("app_name")
         .description("widget_desc")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .supportedFamilies([
+            .systemSmall,
+            .systemMedium,
+            .systemLarge,
+            .accessoryCircular,
+            .accessoryRectangular
+        ])
     }
 }

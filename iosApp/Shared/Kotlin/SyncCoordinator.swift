@@ -22,6 +22,10 @@ final class SyncCoordinator {
     /// The single place that reloads widgets: Kotlin never calls WidgetKit.
     static func reloadWidgets() {
         WidgetCenter.shared.reloadAllTimelines()
+
+        #if SVITLOGRAF_UI
+        QuickActions.update()
+        #endif
     }
 
     /// Asks the system for a background refresh; unavailable in extensions.
@@ -56,6 +60,10 @@ final class SyncCoordinator {
 
     func rescheduleReminders() async {
         await scheduler.reschedule(l10n: currentL10n)
+
+        #if SVITLOGRAF_UI
+        await LiveActivities.refresh()
+        #endif
     }
 
     /// The texts of the in-app language, read when a notification is built.

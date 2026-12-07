@@ -13,6 +13,7 @@ import app.svitlograf.storage.FeedStorage
 import app.svitlograf.storage.PreferenceStorage
 import app.svitlograf.ui.component.WidgetPreviewState
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.atTime
 
 /**
  * Finished data for the native status views (the app card, the widget, later the watch) at one
@@ -47,7 +48,7 @@ data class StatusState(
 
         fun create(input: StatusInput): StatusState {
             val snapshot = PowerSnapshot.build(input.region, input.place?.group, input.now)
-            val nextSwitch = nextSwitch(snapshot, input.now)
+            val nextSwitch = nextSwitch(snapshot, input)
             val presentDays = presentDays(snapshot)
 
             return StatusState(
@@ -91,13 +92,17 @@ data class StatusState(
         }
 
         /** A switch at midnight still belongs to today ("at 24:00"); later ones say tomorrow. */
-        private fun nextSwitch(snapshot: PowerSnapshot, now: LocalDateTime): NextSwitch? {
+        private fun nextSwitch(snapshot: PowerSnapshot, input: StatusInput): NextSwitch? {
             val next = snapshot.nextChange ?: return null
+            val now = input.now
             val otherDay = next.date != now.date
             val midnight = next.hour == 0 && next.minute == 0
+            val days = input.region?.days(input.place?.group.orEmpty()).orEmpty()
+            val since = ScheduleCalculator.stateStart(snapshot, days, now) ?: now.date.atTime(0, 0)
 
             return NextSwitch(
                 atMs = ScheduleCalculator.epochMillis(next),
+                sinceMs = ScheduleCalculator.epochMillis(since),
                 time = ScheduleFormatter.time(next, now.date),
                 tomorrow = otherDay && !midnight,
                 powerReturns = snapshot.power == Power.OFF,
@@ -216,6 +221,11 @@ data class StatusState(
     /** The next on/off switch; [time] is "24:00" for one at midnight. */
     data class NextSwitch(
         val atMs: Long,
+        /**
+         * When the current state began, epoch ms; midnight of today when the schedule doesn't
+         * say.
+         */
+        val sinceMs: Long,
         val time: String,
         val tomorrow: Boolean,
         /** The switch brings the power back. */

@@ -22,7 +22,12 @@ interface NativeComponents {
 
     fun statusCard(state: StatusState, sizing: IslandSizing): UIViewController
 
-    /** Hands [spec] (one of the *Spec classes, or a StatusState) to a view this factory made. */
+    fun lookPreview(spec: LookPreviewSpec, sizing: IslandSizing): UIViewController
+
+    /**
+     * Hands [spec] (one of the *Spec classes, or a StatusState) to a view this factory made; a
+     * [LookPreviewSpec] goes to a look preview.
+     */
     fun update(controller: UIViewController, spec: Any)
 }
 

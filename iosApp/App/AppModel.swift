@@ -32,6 +32,8 @@ final class AppModel: ObservableObject {
         GlassSupport.applyLaunchArgument()
         #endif
 
+        performPendingQuickAction()
+
         Task { await refreshAuthorization() }
     }
 
@@ -47,6 +49,8 @@ final class AppModel: ObservableObject {
     }
 
     func becameActive() async {
+        performPendingQuickAction()
+
         await refreshAuthorization()
         inbox.refresh()
 
@@ -67,8 +71,24 @@ final class AppModel: ObservableObject {
         Task { await coordinator.sync() }
     }
 
+    /// Runs the quick action that launched the app, once the screen can take it.
+    private func performPendingQuickAction() {
+        guard let item = QuickActions.pending else { return }
+
+        QuickActions.pending = nil
+        _ = QuickActions.perform(item)
+    }
+
     func rescheduleReminders() {
         Task { await coordinator.rescheduleReminders() }
+    }
+
+    func refreshLive() {
+        Task {
+            await LiveActivities.refresh()
+            // The debug card's "shown" line reads what the refresh recorded.
+            inbox.refresh()
+        }
     }
 
     #if DEBUG
