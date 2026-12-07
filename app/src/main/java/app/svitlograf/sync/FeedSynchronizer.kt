@@ -2,8 +2,11 @@ package app.svitlograf.sync
 
 import android.content.Context
 import app.svitlograf.alarm.AlarmScheduler
+import app.svitlograf.notification.LiveCountdown
+import app.svitlograf.shortcut.AppShortcuts
 import app.svitlograf.storage.FeedStorage
 import app.svitlograf.storage.PreferenceStorage
+import app.svitlograf.widget.WidgetPreviewPublisher
 import app.svitlograf.widget.WidgetUpdater
 import kotlinx.coroutines.runBlocking
 
@@ -24,6 +27,9 @@ object FeedSynchronizer {
             ChannelChecker(prefs, feedStorage, HttpChannelFetcher()).checkAll()
             WidgetUpdater.updateAllNow(ctx)
         }
+        LiveCountdown.refresh(ctx)
+        AppShortcuts.update(ctx)
+        WidgetPreviewPublisher.refresh(ctx)
         AlarmScheduler.reschedule(ctx)
 
         return result !is FeedFetcher.Result.Failed

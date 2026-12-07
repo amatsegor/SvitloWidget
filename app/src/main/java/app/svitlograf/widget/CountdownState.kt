@@ -11,4 +11,13 @@ class CountdownState(
     val endElapsed: Long?,
     /** The label's and the countdown's text size, sp: bigger on tall widgets. */
     val textSizeSp: Float,
-)
+    /** The chronometer's layout: its typeface. */
+    val style: TimerStyle = TimerStyle.SEMIBOLD,
+    /** The big countdown: [label] over a [BIG_TEXT_SP] number instead of the pill. */
+    val big: Boolean = false,
+) {
+    companion object {
+        /** The big countdown's number, sp. */
+        const val BIG_TEXT_SP = 44f
+    }
+}

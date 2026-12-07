@@ -17,6 +17,8 @@ import app.svitlograf.model.GroupMatch
 import app.svitlograf.model.Place
 import app.svitlograf.model.Region
 import app.svitlograf.model.Release
+import app.svitlograf.model.WidgetLooks
+import app.svitlograf.model.WidgetSizeClass
 import app.svitlograf.schedule.FeedParser
 import app.svitlograf.schedule.ScheduleCalculator
 import app.svitlograf.storage.PreferenceStorage
@@ -115,6 +117,15 @@ class RenderTest {
     @Config(qualifiers = "en-w411dp-h891dp-night-xxhdpi")
     fun widgetDarkEn() = widgetStates("dark_en", dark = true)
 
+    /** Every look at its size class's preview size: power on, off, and an address not set up. */
+    @Test
+    @Config(qualifiers = "en-w411dp-h891dp-notnight-xxhdpi")
+    fun looksLightEn() = looks("light", dark = false)
+
+    @Test
+    @Config(qualifiers = "en-w411dp-h891dp-night-xxhdpi")
+    fun looksDarkEn() = looks("dark", dark = true)
+
     @Test
     @Config(qualifiers = "uk-w411dp-h891dp-notnight-xxhdpi")
     fun appLightUk() = app("app_light_uk")
@@ -210,6 +221,8 @@ class RenderTest {
         System.getProperty("user.dir"),
         "build/renders/${BuildConfig.FLAVOR}",
     ).apply { mkdirs() }
+    private val looksDir = File(System.getProperty("user.dir"), "build/renders/looks")
+        .apply { mkdirs() }
     private val json = javaClass.getResource("/sample.json")!!.readText()
     private val feed = FeedParser.parse(json)
     private val odesa = feed.region("odeska-oblast")!!
@@ -235,7 +248,13 @@ class RenderTest {
         )
     }
 
-    private fun save(view: View, widthPx: Int, heightPx: Int, name: String, wallpaper: Int) {
+    private fun save(
+        view: View,
+        widthPx: Int,
+        heightPx: Int,
+        file: File,
+        wallpaper: Int,
+    ) {
         view.measure(
             View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY),
@@ -252,7 +271,7 @@ class RenderTest {
         canvas.translate(WALLPAPER_MARGIN.toFloat(), WALLPAPER_MARGIN.toFloat())
         view.draw(canvas)
 
-        File(rendersDir, "$name.png").outputStream().use {
+        file.outputStream().use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }
@@ -266,14 +285,18 @@ class RenderTest {
         group: String? = "2.1",
         dark: Boolean,
         place: Place? = null,
+        looks: WidgetLooks? = null,
+        dir: File = rendersDir,
     ) {
+        val prefs = PreferenceStorage(ctx)
         val shown = place ?: Place(id = 1, name = "", region = region?.id, group = group)
         val data = WidgetData.from(
-            PreferenceStorage(ctx),
+            prefs,
             shown,
             region,
             LanguageManager.selected(ctx),
             now,
+            looks = looks ?: prefs.widgets.looks(),
         )
         val view = WidgetRender.inflate(ctx, data, widthDp, heightDp)
 
@@ -282,9 +305,38 @@ class RenderTest {
             view,
             widthPx = (widthDp * density).toInt(),
             heightPx = (heightDp * density).toInt(),
-            name = name,
+            file = File(dir, "$name.png"),
             wallpaper = if (dark) DARK_WALLPAPER else LIGHT_WALLPAPER,
         )
+    }
+
+    /** `looks/<look>_<state>_<light|dark>.png` for each look that isn't the classic widget. */
+    private fun looks(theme: String, dark: Boolean) {
+        val scenes = mapOf(
+            "on" to Triple(LocalDateTime(2026, 11, 4, 13, 22), odesa, "2.1"),
+            "off" to Triple(LocalDateTime(2026, 11, 4, 15, 12), odesa, "2.1"),
+            "setup" to Triple(LocalDateTime(2026, 11, 4, 12, 0), null, null),
+        )
+
+        for (size in WidgetSizeClass.entries) {
+            for ((index, look) in size.looks.withIndex()) {
+                if (look.classic) continue
+
+                for ((scene, shown) in scenes) {
+                    widget(
+                        "${look.name.lowercase()}_${scene}_$theme",
+                        shown.first,
+                        widthDp = size.previewWidthDp,
+                        heightDp = size.previewHeightDp,
+                        region = shown.second,
+                        group = shown.third,
+                        dark = dark,
+                        looks = WidgetLooks().with(size, index),
+                        dir = looksDir,
+                    )
+                }
+            }
+        }
     }
 
     private fun widgetStates(prefix: String, dark: Boolean) {

@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import java.io.File
+import java.util.concurrent.TimeUnit
 import org.robolectric.Shadows.shadowOf
 
 /** Tallest capture, px: keeps a runaway scroll range from allocating a huge bitmap. */
@@ -80,3 +81,19 @@ fun captureFull(activity: Activity, file: File) {
     decor.draw(Canvas(bitmap))
     file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
 }
+
+/**
+ * Lets the main looper and the background work finish: the widget previews are composed on
+ * `Dispatchers.Default`, which a paused looper's `idle()` neither waits for nor advances the clock
+ * for (the frames their results schedule). Sleeps, then runs the looper a little, repeatedly.
+ */
+fun settle() {
+    repeat(SETTLE_ROUNDS) {
+        Thread.sleep(SETTLE_SLEEP_MS)
+        shadowOf(Looper.getMainLooper()).idleFor(SETTLE_IDLE_MS, TimeUnit.MILLISECONDS)
+    }
+}
+
+private const val SETTLE_ROUNDS = 40
+private const val SETTLE_SLEEP_MS = 50L
+private const val SETTLE_IDLE_MS = 20L

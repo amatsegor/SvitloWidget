@@ -18,11 +18,16 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * The frame of a screen: a title bar above [content], which gets the padding the bars and system
- * insets take. On Android the bar is a collapsing top app bar; on iOS the native navigation bar
- * outside Compose shows the title.
+ * insets take. On Android the bar is a collapsing top app bar and [snackbarHost] sits at the
+ * bottom; on iOS the native navigation bar outside Compose shows the title and there are no
+ * snackbars.
  */
 @Composable
-expect fun ScreenScaffold(title: String, content: @Composable (PaddingValues) -> Unit)
+expect fun ScreenScaffold(
+    title: String,
+    snackbarHost: @Composable () -> Unit = {},
+    content: @Composable (PaddingValues) -> Unit,
+)
 
 @Preview(name = "Light", heightDp = 400)
 @Preview(name = "Dark", heightDp = 400, uiMode = UI_MODE_NIGHT_YES)

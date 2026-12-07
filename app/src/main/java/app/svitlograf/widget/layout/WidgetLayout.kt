@@ -28,4 +28,6 @@ data class WidgetLayout(
     val largeStatus: Boolean = false,
     val showRefreshButton: Boolean = true,
     val showBadge: Boolean = true,
+    /** The countdown as a big number over a label, not the pill. */
+    val bigCountdown: Boolean = false,
 )

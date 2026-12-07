@@ -6,11 +6,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.AndroidUiModes.UI_MODE_NIGHT_YES
 import androidx.compose.ui.tooling.preview.Devices.FOLDABLE
@@ -20,9 +25,17 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.svitlograf.sharedui.resources.Res
+import app.svitlograf.sharedui.resources.add_widget_manual
 import app.svitlograf.sharedui.resources.app_name
 import app.svitlograf.sharedui.resources.app_subtitle
+import app.svitlograf.sharedui.resources.refreshing
+import app.svitlograf.sharedui.resources.retry
+import app.svitlograf.sharedui.resources.sb_bad_link
+import app.svitlograf.sharedui.resources.up_to_date
+import app.svitlograf.sharedui.resources.update_failed
 import app.svitlograf.ui.component.LanguageSection
+import app.svitlograf.ui.component.LiveDebugCard
+import app.svitlograf.ui.component.LooksSection
 import app.svitlograf.ui.component.MainFooter
 import app.svitlograf.ui.component.PermissionsCard
 import app.svitlograf.ui.component.PlaceEditor
@@ -33,15 +46,27 @@ import app.svitlograf.ui.component.UpdateCard
 import app.svitlograf.ui.preview.MainScreenFakes
 import app.svitlograf.ui.system.NotificationPermissionRequest
 import app.svitlograf.ui.theme.SvitlografTheme
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun MainScreen(host: MainHost) {
     val viewModel = viewModel { host.createViewModel() }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbars = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
-    LaunchedEffect(viewModel) {
-        viewModel.effects.collect { effect -> host.handle(effect) }
+    LaunchedEffect(viewModel, host) {
+        viewModel.effects.collect { effect ->
+            launch { handleEffect(effect, host, viewModel, snackbars) }
+        }
+    }
+
+    LaunchedEffect(viewModel, host) {
+        host.shortcuts.collect { shortcut ->
+            launch { handleShortcut(shortcut, host, viewModel, snackbars) }
+        }
     }
 
     LaunchedEffect(viewModel, host) {
@@ -55,14 +80,29 @@ fun MainScreen(host: MainHost) {
 
     NotificationPermissionRequest(state.needsNotificationPermission, onResult = viewModel::refresh)
 
-    val actions = remember(viewModel, host) { MainActionRouter(viewModel, host) }
+    val actions = remember(viewModel, host, snackbars) {
+        MainActionRouter(
+            viewModel = viewModel,
+            host = host,
+            onPinUnsupported = {
+                scope.launch { snackbars.showMessage(getString(Res.string.add_widget_manual)) }
+            },
+        )
+    }
 
-    MainScreenContent(state, actions)
+    MainScreenContent(state, actions, snackbarHost = { SnackbarHost(snackbars) })
 }
 
 @Composable
-private fun MainScreenContent(state: MainUiState, actions: MainActions) {
-    ScreenScaffold(title = stringResource(Res.string.app_name)) { innerPadding ->
+private fun MainScreenContent(
+    state: MainUiState,
+    actions: MainActions,
+    snackbarHost: @Composable () -> Unit = {},
+) {
+    ScreenScaffold(
+        title = stringResource(Res.string.app_name),
+        snackbarHost = snackbarHost,
+    ) { innerPadding ->
         Column(
             Modifier
                 .fillMaxSize()
@@ -89,10 +129,18 @@ private fun MainScreenContent(state: MainUiState, actions: MainActions) {
             PlaceEditor(state.placeEditor, actions)
 
             ReminderSection(
-                state.reminderChoices,
-                state.reminderMinutes,
-                actions::setReminderMinutes
+                choices = state.reminderChoices,
+                selected = state.reminderMinutes,
+                live = state.liveCountdown.takeIf { state.showLiveCountdown },
+                onSelect = actions::setReminderMinutes,
+                onLive = actions::setLiveCountdown,
             )
+
+            state.debug?.let { LiveDebugCard(it, actions::runLiveDebug) }
+
+            if (state.showLooks) {
+                LooksSection(state.widget, actions::setLook, actions::addLook)
+            }
 
             LanguageSection(state.languages, state.language, actions::setLanguage)
 
@@ -112,6 +160,62 @@ private fun MainScreenContent(state: MainUiState, actions: MainActions) {
         }
     }
 }
+
+/**
+ * Shows the messages among the effects as snackbars where the host [MainHost.usesSnackbars];
+ * the host handles the rest, and everything else on other hosts.
+ */
+private suspend fun handleEffect(
+    effect: MainEffect,
+    host: MainHost,
+    viewModel: MainViewModel,
+    snackbars: SnackbarHostState,
+) {
+    if (!host.usesSnackbars) {
+        host.handle(effect)
+        return
+    }
+
+    when (effect) {
+        MainEffect.UpToDate -> snackbars.showMessage(getString(Res.string.up_to_date))
+        MainEffect.BadChannelLink ->
+            snackbars.showMessage(getString(Res.string.sb_bad_link), SnackbarDuration.Long)
+        is MainEffect.UpdateFailed -> {
+            val result = snackbars.showMessage(
+                message = getString(Res.string.update_failed, effect.reason),
+                duration = SnackbarDuration.Long,
+                actionLabel = getString(Res.string.retry),
+            )
+
+            if (result == SnackbarResult.ActionPerformed) viewModel.startUpdate()
+        }
+        MainEffect.AskInstallPermission,
+        MainEffect.OpenPromotionSettings,
+        is MainEffect.Install -> host.handle(effect)
+    }
+}
+
+/** Does what the app icon's [shortcut] asks. */
+private suspend fun handleShortcut(
+    shortcut: AppShortcut,
+    host: MainHost,
+    viewModel: MainViewModel,
+    snackbars: SnackbarHostState,
+) {
+    when (shortcut) {
+        AppShortcut.REFRESH -> {
+            viewModel.refreshNow()
+            snackbars.showMessage(getString(Res.string.refreshing))
+        }
+        AppShortcut.MAP -> host.openMap()
+    }
+}
+
+private suspend fun SnackbarHostState.showMessage(
+    message: String,
+    duration: SnackbarDuration = SnackbarDuration.Short,
+    actionLabel: String? = null,
+): SnackbarResult = showSnackbar(message, actionLabel, duration = duration)
 
 @Preview(name = "Light", heightDp = 2100)
 @Preview(name = "Light Fold", device = FOLDABLE)
@@ -133,4 +237,11 @@ private fun MainScreenManyPlacesPreview() = SvitlografTheme {
 @Composable
 private fun MainScreenUpdateAndPermissionsPreview() = SvitlografTheme {
     MainScreenContent(MainScreenFakes.updateAndPermissions, MainScreenFakes.actions)
+}
+
+@Preview(name = "Light", heightDp = 3000)
+@Preview(name = "Dark", heightDp = 3000, uiMode = UI_MODE_NIGHT_YES)
+@Composable
+private fun MainScreenLiveCountdownAndLooksPreview() = SvitlografTheme {
+    MainScreenContent(MainScreenFakes.liveAndLooks, MainScreenFakes.actions)
 }

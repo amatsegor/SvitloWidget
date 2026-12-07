@@ -34,6 +34,8 @@
     <string name="ch_changes_desc">Вийшов графік на завтра або змінився сьогоднішній</string>
     <string name="ch_remind">Перед відключенням</string>
     <string name="ch_remind_desc">Нагадування незадовго до вимкнення світла</string>
+    <string name="ch_live">Живий відлік</string>
+    <string name="ch_live_desc">Постійний відлік до відключення і до повернення світла</string>
     <string name="notif_new_title">Новий графік · %1$s</string>
     <string name="notif_changed_title">Графік змінився · %1$s</string>
     <string name="notif_day_new">%1$s: %2$s</string>
@@ -48,17 +50,13 @@
     <string name="remind_now">Світло вимикають зараз</string>
     <string name="remind_body">%1$s: %2$s–%3$s. Зарядіть усе потрібне.</string>
 
-    <string name="add_widget_manual">Довге натискання на робочому столі → Віджети → Світлограф</string>
-
     <string name="group_lower">черга %1$s</string>
     <string name="place_group_fmt">%1$s · черга %2$s</string>
     <string name="place_default">Адреса %1$d</string>
     <string name="ch_updates">Оновлення застосунку</string>
     <string name="notif_update_title">Доступний Світлограф %1$s</string>
     <string name="notif_update_body">Натисніть, щоб оновити.</string>
-    <string name="update_failed">Не вдалося завантажити оновлення: %1$s</string>
     <string name="update_allow">Дозвольте Світлографу встановлювати оновлення й поверніться сюди.</string>
-    <string name="up_to_date">У вас остання версія</string>
     <string name="upcoming_title">Наступні відключення</string>
     <string name="now_label">Зараз</string>
     <string name="dur_h">%1$d год</string>
@@ -74,8 +72,43 @@
     <string name="with_power_total">%1$s · світло %2$s</string>
 
     <!-- SvitloBot -->
-    <string name="sb_bad_link">Це не схоже на посилання на канал Telegram</string>
     <string name="fact_on">· факт: є %1$s</string>
     <string name="fact_off">· факт: нема %1$s</string>
     <string name="fact_unknown">· факт: ?</string>
+    <string name="live_before_title">Відключення о %1$s</string>
+    <string name="live_during_title">Світла немає до %1$s</string>
+    <string name="live_text">%1$s · %2$s–%3$s</string>
+    <string name="live_hide">Сховати</string>
+    <string name="sc_on_until">є до %1$s</string>
+    <string name="sc_off_until">немає до %1$s</string>
+    <string name="sc_refresh_long">Оновити графіки</string>
+    <string name="sc_map">Мапа</string>
+    <string name="sc_map_long">Мапа СвітлоБота</string>
+    <string name="c_off_two">Вимкнуть\nо %1$s</string>
+    <string name="c_on_two">Увімкнуть\nо %1$s</string>
+    <string name="c_until">до %1$s</string>
+    <string name="c_until_tomorrow">до завтра %1$s</string>
+    <!-- Widget picker presets -->
+    <string name="preset_countdown">Відлік</string>
+    <string name="preset_countdown_desc">Великий відлік до наступного вимкнення чи увімкнення</string>
+    <string name="preset_dial">Циферблат</string>
+    <string name="preset_dial_desc">Доба циферблатом і час наступної зміни</string>
+    <string name="preset_shape">Фігура</string>
+    <string name="preset_shape_desc">Стан світла одним поглядом і відлік</string>
+    <string name="preset_ring">Кільце</string>
+    <string name="preset_ring_desc">Кільце, що заповнюється до наступної зміни</string>
+    <string name="preset_pill">Пігулка</string>
+    <string name="preset_pill_desc">Стан світла і відлік в одній кольоровій пігулці</string>
+    <string name="preset_column">Стовпчик</string>
+    <string name="preset_column_desc">Високий стовпчик із відліком до наступної зміни</string>
+    <string name="preset_bar">Смуга</string>
+    <string name="preset_bar_desc">Доба однією смугою і відлік</string>
+    <string name="preset_glance">Без фону</string>
+    <string name="preset_glance_desc">Лише значок і текст просто на шпалерах</string>
+    <!-- Sample content for the widget picker's fallback previews (widget_preview_*.xml) -->
+    <string name="preview_off_at">Вимкнуть о 16:00</string>
+    <string name="preview_until">до 16:00</string>
+    <!-- Words of the widget looks -->
+    <string name="c_until_word">до</string>
+    <string name="c_until_word_tomorrow">до завтра</string>
 </resources>

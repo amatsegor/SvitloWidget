@@ -23,7 +23,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The widget at typical launcher sizes, for visual review (build/renders/gallery_*.png). */
+/**
+ * The classic widget at typical launcher sizes, for visual review (build/renders/gallery_*.png);
+ * from Android 12 the narrow sizes show a look by default, which RenderTest renders.
+ */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
@@ -106,7 +109,7 @@ class GalleryTest {
         heightDp: Int,
         wallpaper: Int,
     ) {
-        val view = WidgetRender.inflate(ctx, data, widthDp, heightDp)
+        val view = WidgetRender.inflateClassic(ctx, data, widthDp, heightDp)
 
         val density = ctx.resources.displayMetrics.density
         val widthPx = (widthDp * density).toInt()

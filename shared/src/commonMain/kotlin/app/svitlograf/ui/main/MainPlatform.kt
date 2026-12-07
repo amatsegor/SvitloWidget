@@ -2,6 +2,7 @@ package app.svitlograf.ui.main
 
 import app.svitlograf.localization.AppLanguage
 import app.svitlograf.model.Release
+import kotlinx.coroutines.flow.Flow
 
 /** What [MainViewModel] needs from the platform: system state, background work and app updates. */
 interface MainPlatform {
@@ -19,6 +20,24 @@ interface MainPlatform {
 
     val updatesEnabled: Boolean
 
+    /** Widgets can have Material 3 looks (Android 12+). */
+    val widgetLooks: Boolean
+
+    /** The live countdown notification exists on this platform. */
+    val liveCountdownSupported: Boolean
+
+    /** Debug builds: the live countdown's debug card is shown. */
+    val debugTools: Boolean
+
+    /**
+     * Whether the status bar chip for the live countdown is allowed; null where it doesn't
+     * exist.
+     */
+    val canPromoteLive: Boolean?
+
+    /** Whether a sync is running now. */
+    val syncing: Flow<Boolean>
+
     fun selectLanguage(language: AppLanguage)
 
     fun syncNow()
@@ -26,6 +45,9 @@ interface MainPlatform {
     fun updateWidgets()
 
     fun rescheduleAlarms()
+
+    /** Posts, updates or removes the live countdown notifications, and reschedules their ticks. */
+    fun refreshLive()
 
     // App updates: blocking network and disk calls, which the ViewModel runs on Dispatchers.IO
 

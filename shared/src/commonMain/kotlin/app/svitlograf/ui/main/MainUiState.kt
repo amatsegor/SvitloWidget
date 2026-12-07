@@ -5,6 +5,7 @@ import app.svitlograf.model.Place
 import app.svitlograf.model.Region
 import app.svitlograf.model.Release
 import app.svitlograf.ui.component.ChannelSectionState
+import app.svitlograf.ui.component.LiveDebugState
 import app.svitlograf.ui.component.PlaceEditorState
 import app.svitlograf.ui.component.PlaceSectionState
 import app.svitlograf.ui.component.WidgetPreviewState
@@ -50,7 +51,18 @@ data class MainUiState(
     /** The selected address's SvitloBot channel segment. */
     val channel: ChannelSectionState = ChannelSectionState.NONE,
 
+    // Live countdown
+    /** The live countdown can be switched on here (not on every platform). */
+    val showLiveCountdown: Boolean = false,
+    val liveCountdown: Boolean = false,
+    /** The debug card's state; null hides the card. */
+    val debug: LiveDebugState? = null,
+
     // Widget preview
+    /** The widget look chooser is offered (Android 12+). */
+    val showLooks: Boolean = false,
+    /** A sync is running; the preview shows a loading indicator. */
+    val syncing: Boolean = false,
     /** The selected address's widget as the home screen shows it; replaced on every refresh. */
     val widget: WidgetPreviewState = WidgetPreviewState(
         place = null,
@@ -87,6 +99,7 @@ data class MainUiState(
             showDelete = manyPlaces,
             widget = widget,
             section = placeSection,
+            syncing = syncing,
         )
 
     val needsNotificationPermission: Boolean

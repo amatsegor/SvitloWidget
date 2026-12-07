@@ -11,22 +11,26 @@ import androidx.glance.appwidget.PreviewSizeMode
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
 import androidx.glance.currentState
-import app.svitlograf.localization.LanguageManager
 import app.svitlograf.widget.ui.WidgetScreen
 
-/** The home-screen widget, composed once for every size the launcher reports. */
-class SvitlografWidget : GlanceAppWidget() {
+/**
+ * The home-screen widget, composed once for every size the launcher reports. All the widget
+ * providers share this class; [preset] is the provider it is created for and matters only to
+ * the generated picker preview, as a placed widget finds its preset from its provider.
+ */
+class SvitlografWidget(private val preset: WidgetPreset? = null) : GlanceAppWidget() {
     companion object {
-        /** The picker's preview sizes: the widget's minimum (4×3 cells) and a wider 5×3. */
-        private val PREVIEW_SIZES = setOf(
-            DpSize(250.dp, 160.dp),
-            DpSize(340.dp, 205.dp),
-        )
+        /**
+         * The base widget's picker preview size, 4×3+ cells like upstream's: the size class
+         * whose default look is the classic widget (smaller ones would show a compact look).
+         */
+        private val PREVIEW_SIZES = setOf(DpSize(340.dp, 330.dp))
     }
 
     override val sizeMode: SizeMode = SizeMode.Exact
 
-    override val previewSizeMode: PreviewSizeMode = SizeMode.Responsive(PREVIEW_SIZES)
+    override val previewSizeMode: PreviewSizeMode =
+        SizeMode.Responsive(preset?.let { setOf(previewSize(it)) } ?: PREVIEW_SIZES)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
@@ -44,11 +48,17 @@ class SvitlografWidget : GlanceAppWidget() {
 
     /**
      * The widget picker's generated preview (Android 15+, published by WidgetPreviewPublisher):
-     * the demo in the app's language, with the launcher's colours.
+     * the selected address (the demo until one is set up), in the preset's look, in the app's
+     * language and with the launcher's colours.
      */
     override suspend fun providePreview(context: Context, widgetCategory: Int) {
-        val data = WidgetData.demo(LanguageManager.selected(context))
+        val data = WidgetData.forPicker(context, preset)
 
         provideContent { WidgetScreen(data, clicks = null) }
     }
+
+    private fun previewSize(preset: WidgetPreset) = DpSize(
+        preset.sizeClass.previewWidthDp.dp,
+        preset.sizeClass.previewHeightDp.dp,
+    )
 }

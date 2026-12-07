@@ -42,8 +42,10 @@ object SyncScheduler {
             .enqueueUniqueWork(IMMEDIATE_WORK, ExistingWorkPolicy.REPLACE, request)
     }
 
+    /** The unique name of the sync that runs on demand. */
+    const val IMMEDIATE_WORK = "sync_now"
+
     private const val PERIODIC_WORK = "sync"
-    private const val IMMEDIATE_WORK = "sync_now"
     private const val INTERVAL_MINUTES = 15L
 
     private val networkRequired = Constraints.Builder()

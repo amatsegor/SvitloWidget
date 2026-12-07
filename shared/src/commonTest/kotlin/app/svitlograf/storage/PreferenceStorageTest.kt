@@ -1,7 +1,9 @@
 package app.svitlograf.storage
 
 import app.svitlograf.model.ChannelState
+import app.svitlograf.model.Interval
 import app.svitlograf.model.Place
+import app.svitlograf.model.WidgetSizeClass
 import com.russhwolf.settings.MapSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -10,6 +12,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 
 class PreferenceStorageTest {
     @Test fun placesWrittenByTheOldCodeAreRead() {
@@ -75,7 +78,10 @@ class PreferenceStorageTest {
     @Test fun reminderCodesMigrateFromTheLegacyKeyOnce() {
         settings.putString("reminder_codes", "legacy")
         var reads = 0
-        val legacy = { reads++; setOf(10001, 10002) }
+        val legacy = { key: String ->
+            reads++
+            if (key == "reminder_codes") setOf(10001, 10002) else emptySet()
+        }
 
         val prefs = PreferenceStorage(settings, legacy)
         PreferenceStorage(settings, legacy)
@@ -174,6 +180,94 @@ class PreferenceStorageTest {
 
         assertEquals(1, prefs.selectedPlace)
         assertFalse(prefs.isBound(9))
+    }
+
+    @Test fun liveIdsMigrateFromTheLegacyKeyOnce() {
+        settings.putString("live_ids", "legacy")
+        var reads = 0
+        val legacy = { key: String ->
+            reads++
+            if (key == "live_ids") setOf(5001, 5002) else emptySet()
+        }
+
+        val prefs = PreferenceStorage(settings, legacy)
+        PreferenceStorage(settings, legacy)
+
+        assertEquals(setOf(5001, 5002), prefs.liveNotificationIds)
+        assertFalse(settings.hasKey("live_ids"))
+        assertEquals(1, reads)
+    }
+
+    @Test fun liveCountdownIsOffUntilSwitchedOn() {
+        val prefs = PreferenceStorage(settings)
+        assertFalse(prefs.liveCountdown)
+
+        prefs.liveCountdown = true
+
+        assertTrue(settings.getBoolean("live_updates", false))
+    }
+
+    @Test fun liveDismissalIsStoredPerSchedule() {
+        val prefs = PreferenceStorage(settings)
+
+        prefs.setLiveDismissed("odeska-oblast_2.1", startMs = 1_234L)
+
+        assertEquals(1_234L, prefs.liveDismissed("odeska-oblast_2.1"))
+        assertEquals(1_234L, settings.getLong("live_dismissed_odeska-oblast_2.1", 0))
+        assertEquals(0L, prefs.liveDismissed("kyiv_1.1"))
+    }
+
+    @Test fun debugOutageRoundTripsAndClears() {
+        val prefs = PreferenceStorage(settings)
+        val outage = Interval(
+            LocalDateTime(2026, 11, 4, 14, 2),
+            LocalDateTime(2026, 11, 4, 14, 7),
+        )
+
+        prefs.debugOutage = outage
+        val read = PreferenceStorage(settings).debugOutage
+
+        assertEquals(outage.start, read?.start)
+        assertEquals(outage.end, read?.end)
+
+        prefs.debugOutage = null
+
+        assertNull(prefs.debugOutage)
+        assertFalse(settings.hasKey("debug_outage"))
+    }
+
+    @Test fun unreadableDebugOutageIsNull() {
+        settings.putString("debug_outage", "soon")
+
+        assertNull(PreferenceStorage(settings).debugOutage)
+    }
+
+    @Test fun shortcutsSignatureRoundTrips() {
+        val prefs = PreferenceStorage(settings)
+
+        prefs.shortcutsSignature = "a|b"
+
+        assertEquals("a|b", settings.getString("shortcuts_sig", ""))
+        assertEquals("a|b", prefs.shortcutsSignature)
+    }
+
+    @Test fun unbindingAWidgetForgetsItsLooks() {
+        val prefs = PreferenceStorage(settings)
+        prefs.bindWidget(widgetId = 4, placeId = 1)
+        prefs.widgets.setWidgetLook(widgetId = 4, size = WidgetSizeClass.S22, index = 2)
+
+        prefs.unbindWidget(4)
+
+        assertFalse(prefs.isBound(4))
+        assertNull(prefs.widgets.widgetLook(widgetId = 4, size = WidgetSizeClass.S22))
+    }
+
+    @Test fun theOldPreviewKeyIsRemoved() {
+        settings.putString("preview_key", "9:uk")
+
+        PreferenceStorage(settings)
+
+        assertFalse(settings.hasKey("preview_key"))
     }
 
     private val settings = MapSettings()

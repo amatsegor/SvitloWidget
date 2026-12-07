@@ -1,6 +1,8 @@
 package app.svitlograf.widget
 
+import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.util.Log
 import androidx.datastore.preferences.core.Preferences
@@ -42,9 +44,11 @@ object WidgetUpdater {
 
     /** Updates every placed widget and returns when done; for callers off the main thread. */
     suspend fun updateAllNow(ctx: Context) {
-        GlanceAppWidgetManager(ctx)
-            .getGlanceIds(SvitlografWidget::class.java)
-            .forEach { render(ctx, it) }
+        val widgetManager = AppWidgetManager.getInstance(ctx)
+
+        WidgetPreset.receivers
+            .flatMap { widgetManager.getAppWidgetIds(ComponentName(ctx, it)).asList() }
+            .forEach { updateNow(ctx, it) }
     }
 
     private const val TAG = "WidgetUpdater"

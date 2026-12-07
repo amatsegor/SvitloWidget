@@ -10,6 +10,9 @@
     <color name="w_track">#FFE2DCE7</color>
     <color name="w_pill">#FFE8DEF8</color>
     <color name="w_on_pill">#FF1D192B</color>
+    <!-- text straight on the wallpaper (the No background look), with its shadow -->
+    <color name="w_on_wallpaper">#FFFFFFFF</color>
+    <color name="w_shadow">#99000000</color>
 
     <!-- semantic power colours -->
     <color name="power_on">#FF2E9E5B</color>

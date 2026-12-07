@@ -6,9 +6,9 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
-import android.graphics.Typeface
 import androidx.core.graphics.createBitmap
 import app.svitlograf.model.DaySlots
+import app.svitlograf.widget.WidgetFont
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -26,7 +26,6 @@ class TimelinePainter(private val content: TimelineContent, private val style: T
         private const val MIN_WIDTH_PX = 16
         private const val OPAQUE_ALPHA = 255
 
-        private const val LABEL_TYPEFACE = "sans-serif-medium"
         private const val LABEL_TEXT_DP = 12.5f
         private const val LABEL_END_PAD_DP = 10f
         private const val EMPTY_TEXT_DP = 11f
@@ -121,7 +120,7 @@ class TimelinePainter(private val content: TimelineContent, private val style: T
     private val solidPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { alpha = OPAQUE_ALPHA }
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = LABEL_TEXT_DP * density
-        typeface = Typeface.create(LABEL_TYPEFACE, Typeface.NORMAL)
+        typeface = WidgetFont.TEXT.typeface(WidgetFont.MEDIUM)
     }
     private val emptyPaint = Paint(labelPaint).apply {
         textSize = EMPTY_TEXT_DP * density
@@ -131,7 +130,7 @@ class TimelinePainter(private val content: TimelineContent, private val style: T
     private val scalePaint = Paint(labelPaint).apply {
         textSize = SCALE_TEXT_DP * density
         alpha = SCALE_TEXT_ALPHA
-        typeface = Typeface.DEFAULT
+        typeface = WidgetFont.TEXT.typeface(WidgetFont.REGULAR)
     }
     private val pastPaint = Paint().apply {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)

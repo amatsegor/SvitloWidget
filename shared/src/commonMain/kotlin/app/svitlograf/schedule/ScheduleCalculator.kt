@@ -2,11 +2,13 @@ package app.svitlograf.schedule
 
 import app.svitlograf.model.DaySlots
 import app.svitlograf.model.Interval
+import app.svitlograf.model.PowerSnapshot
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
@@ -14,6 +16,8 @@ import kotlinx.datetime.toLocalDateTime
 /** Schedule math. All of it runs on Kyiv wall-clock time. */
 object ScheduleCalculator {
     val KYIV: TimeZone = TimeZone.of("Europe/Kiev")
+
+    private const val HALF_DAY_MS = 12 * 3_600_000f
 
     fun now(): LocalDateTime = Clock.System.now().toLocalDateTime(KYIV)
 
@@ -26,6 +30,35 @@ object ScheduleCalculator {
     /** Real time between two Kyiv wall-clock moments, correct across the DST switch. */
     fun millisBetween(from: LocalDateTime, to: LocalDateTime): Long =
         (to.toInstant(KYIV) - from.toInstant(KYIV)).inWholeMilliseconds
+
+    /**
+     * The share of the current on/off run that has passed at [now], 0..1: the run is stretched
+     * back across midnight into yesterday's slots from [days]. Without yesterday, the time left
+     * to the switch over 12 hours (a full share at 12 hours or more).
+     */
+    fun elapsedShare(snapshot: PowerSnapshot, days: List<DaySlots>, now: LocalDateTime): Float {
+        val today = snapshot.today ?: return 0f
+        val next = snapshot.nextChange ?: return 0f
+
+        val slot = DaySlots.slotIndex(now)
+        val off = today.off[slot]
+        val firstSlot = (slot downTo 1).firstOrNull { today.off[it - 1] != off } ?: 0
+
+        val start = if (firstSlot > 0) {
+            DaySlots.slotStart(today.date, firstSlot)
+        } else {
+            val yesterday = days.firstOrNull { it.date == today.date.minus(1, DateTimeUnit.DAY) }
+                ?: return (millisBetween(now, next) / HALF_DAY_MS).coerceIn(0f, 1f)
+            val firstSlotYesterday =
+                (yesterday.off.size downTo 1).firstOrNull { yesterday.off[it - 1] != off } ?: 0
+
+            DaySlots.slotStart(yesterday.date, firstSlotYesterday)
+        }
+
+        val total = millisBetween(start, next).toFloat()
+
+        return if (total <= 0) 0f else (millisBetween(start, now) / total).coerceIn(0f, 1f)
+    }
 
     /** Outage intervals, merged across midnight when consecutive days touch. */
     fun intervals(days: List<DaySlots>): List<Interval> {

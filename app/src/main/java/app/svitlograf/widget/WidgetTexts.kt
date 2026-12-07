@@ -133,6 +133,17 @@ class WidgetTexts(
         return ctx.getString(line, clockTime(next))
     }
 
+    /** "24:00" for a switch at the end of today. */
+    fun clockTime(next: LocalDateTime): String = ScheduleFormatter.time(next, data.now.date)
+
+    /** A switch at midnight still belongs to today ("at 24:00"); later ones say "tomorrow". */
+    fun isTomorrow(next: LocalDateTime): Boolean {
+        val otherDay = next.date != data.now.date
+        val midnight = next.hour == 0 && next.minute == 0
+
+        return otherDay && !midnight
+    }
+
     private val stale = System.currentTimeMillis() - data.fetchedAt > STALE_AFTER_MS
 
     /** The address's channel state; none for an address without a schedule. */
@@ -181,15 +192,4 @@ class WidgetTexts(
     private fun describe(day: DaySlots): String =
         ScheduleFormatter.formatDay(day) ?: ctx.getString(R.string.no_outages)
 
-    /** "24:00" for a switch at the end of today. */
-    private fun clockTime(next: LocalDateTime) =
-        ScheduleFormatter.time(next, data.now.date)
-
-    /** A switch at midnight still belongs to today ("at 24:00"); later ones say "tomorrow". */
-    private fun isTomorrow(next: LocalDateTime): Boolean {
-        val otherDay = next.date != data.now.date
-        val midnight = next.hour == 0 && next.minute == 0
-
-        return otherDay && !midnight
-    }
 }

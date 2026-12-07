@@ -1,6 +1,5 @@
 package app.svitlograf
 
-import android.os.Looper
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.test.core.app.ApplicationProvider
@@ -15,7 +14,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -37,12 +35,12 @@ class LanguageSwitchTest {
         )
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
-        shadowOf(Looper.getMainLooper()).idle()
+        settle()
 
         assertTrue(texts(activity).any { it == "Мова" })
 
         LanguageManager.select(activity, AppLanguage.ENGLISH)
-        shadowOf(Looper.getMainLooper()).idle()
+        settle()
 
         assertSame(activity, controller.get())
         assertFalse(activity.isDestroyed)
@@ -60,7 +58,7 @@ class LanguageSwitchTest {
         AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("uk"))
 
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        shadowOf(Looper.getMainLooper()).idle()
+        settle()
 
         val shown = texts(activity)
         assertTrue(shown.any { it == "Мова" })
